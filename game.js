@@ -114,14 +114,16 @@ return [X[0], up[0], Z[0], X[1], up[1], Z[1], X[2], up[2], Z[2]];
 G.TITLE = 'Cake Planet';
 G.VERSION = '1.0.0';
 G.TIERS = [
-{ id: 'street',  eye: 1.5, meters: 1.7,  bite: 1.00, points: 14 },
-{ id: 'village', eye: 4,   meters: 6,    bite: 0.93, points: 10 },
-{ id: 'city',    eye: 12,  meters: 60,   bite: 0.82, points: 9 },
+{ id: 'street',  eye: 1.5, meters: 1.7,  bite: 0.15, points: 14 },
+{ id: 'village', eye: 4,   meters: 6,    bite: 0.36, points: 10 },
+{ id: 'city',    eye: 12,  meters: 60,   bite: 0.66, points: 9 },
 { id: 'country', eye: 32,  meters: 5000, bite: 0.68, points: 8 },
 { id: 'planet',  eye: 75,  meters: 1.5e5, bite: 0.54, points: 7 }
 ];
 G.END = { eye: 150, meters: 1.7e6, bite: 0.47 };
-G.CURVE = [0, 7.84e4, 3.55e6, 5.79e7, 1.05e9, 1.04e10, 1.55e11, 1.89e12, 3.27e13, 2.29e14, 2.19e15, 2.60e16, 2.32e17, 2.01e18, 8.18e18, 5.88e19, 8.00e20, 5.65e21, 3.39e22, 1.71e23, 8.97e23];
+G.CURVE = [0, 1.40e4, 2.26e6, 6.87e7, 1.95e9, 3.64e10, 1.11e12, 2.31e13, 4.91e14, 4.77e15, 5.37e16, 5.56e17, 1.07e19, 1.38e20, 7.69e20, 3.71e21, 3.06e22, 2.28e23, 1.36e24, 6.29e24, 3.30e25];
+G.CURVE3 = [0, 7.84e4, 3.55e6, 5.79e7, 1.05e9, 1.04e10, 1.55e11, 1.89e12, 3.27e13, 2.29e14, 2.19e15, 2.60e16, 2.32e17, 2.01e18, 8.18e18, 5.88e19, 8.00e20, 5.65e21, 3.39e22, 1.71e23, 8.97e23]; // Kurve bis Version 3 der Spielstände (große Stücke von Anfang an), nur zum Umrechnen alter Spielstände
+G.fromV3 = function (kcal) { var C = G.CURVE; G.CURVE = G.CURVE3; var P = G.progAt(kcal); G.CURVE = C; return P >= 5 ? Math.max(kcal, C[20]) : G.kcalAt(P); };
 function f(k) { return Math.log(k + G.CURVE[1] * 0.25); }
 G.progAt = function (kcal) { // Gesamtfortschritt 0..5
 var C = G.CURVE, n = C.length - 1, i = 0; if (kcal >= C[n]) return 5; while (i < n - 1 && kcal >= C[i + 1]) i++;
@@ -131,13 +133,14 @@ G.kcalAt = function (P) { var C = G.CURVE, i = Math.min(C.length - 2, Math.floor
 function tier(P, k) { var i = Math.min(4, Math.floor(P)), a = G.TIERS[i][k], b = i < 4 ? G.TIERS[i + 1][k] : G.END[k]; return [a, b, P - i]; }
 G.eyeAt = function (P) { var q = tier(P, 'eye'); return q[0] * Math.pow(q[1] / q[0], q[2]); };
 G.biteAt = function (P) { var q = tier(P, 'bite'); return q[0] + (q[1] - q[0]) * q[2]; };
-G.density = function (eye) { return 900 * Math.pow(eye / 1.5, 6); };
+G.density = function (eye) { return 36000 * Math.pow(eye / 1.5, 6); };
 G.BITE = {
 cycle: 0.78,        // Sekunden pro Bissen ohne Bonus
 at: 0.26,           // In diesem Moment sticht der Löffel zu (Anteil der Bewegung, siehe viewmodel.js)
 radius: 0.250,      // Radius im Verhältnis zur Augenhöhe
 depth: 0.200,       // Tiefe im Verhältnis zur Augenhöhe
 reach: 2.7,         // Reichweite im Verhältnis zur Augenhöhe
+near: 1.8,          // … ganz am Anfang: für kleine Happen geht man näher heran
 maxRadius: 0.72,    // Obergrenze im Verhältnis zur Augenhöhe
 collapseCap: 2.0    // herausfallende Krümel zählen höchstens so viel wie x normale Bissen
 };
@@ -429,6 +432,7 @@ c = (Math.abs(pz) * 2 * q.b + (py - q.b) * q.c) / o;
 return Math.max(a, b, c);
 }
 }
+G.sdPrim = sd;
 G.sdPrims = function (P, x, y, z) {
 var m = 1e9, i, q, dx, dy, dz, l, d;
 for (i = 0; i < P.length; i++) {
@@ -1548,14 +1552,14 @@ if (fl.r >= 3 && k < 4) ringOf(5, k === 1 ? 0.28 : k === 2 ? 0.55 : 0.36, functi
 ;
 (function () {
 'use strict';
-var HALF = 768, H0 = 0.1875, SAT = 127, QU = 40, EMPTY = 1, TOP = 9, NN = 160, M = NN + 5, MM = M * M, K4 = 4 / Math.PI;
-var NB = 512; // Bricks pro Achse auf der feinsten Stufe
+var FINE = 3, HALF = 768, H0 = 0.1875 / 8, SAT = 127, QU = 40, EMPTY = 1, TOP = 9 + FINE, KM = 4096, KK = KM * KM, NN = 160, M = NN + 5, MM = M * M, K4 = 4 / Math.PI;
+var NB = 4096; // Bricks pro Achse auf der feinsten Stufe
 var FA = [[[1, 0, 0], [0, 1, 0], [0, 0, 1]], [[-1, 0, 0], [0, 0, 1], [0, 1, 0]], [[0, 1, 0], [0, 0, 1], [1, 0, 0]], [[0, -1, 0], [1, 0, 0], [0, 0, 1]], [[0, 0, 1], [1, 0, 0], [0, 1, 0]], [[0, 0, -1], [0, 1, 0], [1, 0, 0]]];
 G.faceDir = function (f, u, v) { var a = FA[f], s = Math.tan(u / K4), t = Math.tan(v / K4); return G.norm([a[0][0] + a[1][0] * s + a[2][0] * t, a[0][1] + a[1][1] * s + a[2][1] * t, a[0][2] + a[1][2] * s + a[2][2] * t]); };
 function Planet() {
-this.R = 640; this.N = NN; this.M = M; this.HALF = HALF; this.TOP = TOP;
+this.R = 640; this.N = NN; this.M = M; this.HALF = HALF; this.TOP = TOP; this.FINE = FINE;
 this.H = new Float32Array(6 * MM); this.K = new Float32Array(6 * MM); this.mat = new Uint8Array(6 * MM); this.col = new Uint8Array(6 * MM * 3); this.sid = new Uint8Array(6 * MM);
-this.L = 0; this.h = H0; this.B = new Map(); this.sets = []; for (var i = 0; i <= TOP; i++) this.sets.push(new Set());
+this.L = 0; this.Lb = FINE; this.h = H0; this.B = new Map(); this.sets = []; for (var i = 0; i <= TOP; i++) this.sets.push(new Set());
 this.eaten = 0; this.total = 4 / 3 * Math.PI * Math.pow(this.R, 3); this.gone = false; this.rmin = 630; this.rmax = 700; this.enc = new Map(); this._k = 1; this.occ = null; this.box = null; this.lk = -1; this.lb = null; this.paint = null;
 }
 var P = Planet.prototype;
@@ -1593,7 +1597,7 @@ for (var q = 0; q < 3; q++) o[q] = (c[k + q] * (1 - a) + c[k + 3 + q] * a) * (1 
 return f * MM + (Math.round(v) + 2) * M + Math.round(u) + 2;
 };
 P.finish = function () { var a = 1e9, b = -1e9; for (var i = 0; i < this.H.length; i++) { if (this.H[i] < a) a = this.H[i]; if (this.H[i] > b) b = this.H[i]; } this.rmin = this.R + Math.max(0, a) - 0.8; this.rmax = this.R + b + 0.8; };
-function key(x, y, z) { return (z * 1024 + y) * 1024 + x; }
+function key(x, y, z) { return (z * KM + y) * KM + x; }
 P.brick = function (x, y, z) { var k = key(x, y, z); if (k === this.lk) return this.lb; this.lk = k; this.lb = this.B.get(k) || 0; return this.lb; };
 P.mark = function (x, y, z) { for (var k = this.L; k <= TOP; k++) { this.sets[k].add(key(x, y, z)); x >>= 1; y >>= 1; z >>= 1; } };
 P.at = function (i, j, k) { var b = this.brick(i >> 4, j >> 4, k >> 4); return b === 0 ? SAT : b === EMPTY ? -SAT : b[((k & 15) << 8) | ((j & 15) << 4) | (i & 15)]; };
@@ -1606,7 +1610,7 @@ if (a0 === SAT && a1 === SAT && a2 === SAT && a3 === SAT && a4 === SAT && a5 ===
 X -= i; Y -= j; Z -= k; var e = (((a0 * (1 - X) + a1 * X) * (1 - Y) + (a2 * (1 - X) + a3 * X) * Y) * (1 - Z) + ((a4 * (1 - X) + a5 * X) * (1 - Y) + (a6 * (1 - X) + a7 * X) * Y) * Z) / QU * h;
 return b < e ? b : e;
 };
-P.normal = function (x, y, z, o) { var e = this.h * 0.8, a = this.dens(x - e, y, z) - this.dens(x + e, y, z), b = this.dens(x, y - e, z) - this.dens(x, y + e, z), c = this.dens(x, y, z - e) - this.dens(x, y, z + e), l = Math.sqrt(a * a + b * b + c * c); if (l < 1e-9) return false; o[0] = a / l; o[1] = b / l; o[2] = c / l; return true; };
+P.normal = function (x, y, z, o, eps) { var e = Math.max(this.h * 0.8, eps || 0), a = this.dens(x - e, y, z) - this.dens(x + e, y, z), b = this.dens(x, y - e, z) - this.dens(x, y + e, z), c = this.dens(x, y, z - e) - this.dens(x, y, z + e), l = Math.sqrt(a * a + b * b + c * c); if (l < 1e-9) return false; o[0] = a / l; o[1] = b / l; o[2] = c / l; return true; };
 P.solidNear = function (c, r) {
 if (this.gone) return false; var h = this.h, i0 = Math.ceil((c[0] - r + HALF) / h), i1 = Math.floor((c[0] + r + HALF) / h), j0 = Math.ceil((c[1] - r + HALF) / h), j1 = Math.floor((c[1] + r + HALF) / h), k0 = Math.ceil((c[2] - r + HALF) / h), k1 = Math.floor((c[2] + r + HALF) / h);
 for (var k = k0; k <= k1; k++) for (var j = j0; j <= j1; j++) for (var i = i0; i <= i1; i++) {
@@ -1614,10 +1618,20 @@ if (this.at(i, j, k) <= 0) continue; var x = i * h - HALF, y = j * h - HALF, z =
 }
 return this.dens(c[0], c[1], c[2]) > 0;
 };
+P.wall = function (c, r, n) {
+if (this.gone) return 0; var h = this.h, x = c[0], y = c[1], z = c[2], l = Math.sqrt(x * x + y * y + z * z), b = l < 560 ? 640 - l : this.rad(x, y, z) - l, i, j, k, d; if (b <= -r) return 0;
+if (3.2 * h >= r * 1.15) { d = this.dens(x, y, z); return d <= -r || !this.solidNear(c, r + h * 0.5) || !this.normal(x, y, z, n) ? 0 : d + r; }
+var s = h * 16, any = false; for (k = Math.floor((z - r + HALF) / s); k <= (z + r + HALF) / s && !any; k++) for (j = Math.floor((y - r + HALF) / s); j <= (y + r + HALF) / s && !any; j++) for (i = Math.floor((x - r + HALF) / s); i <= (x + r + HALF) / s; i++) if (this.brick(i, j, k) !== 0) { any = true; break; }
+if (!any) return this.normal(x, y, z, n, r * 0.3) ? b + r : 0;
+var q = Math.max(1, Math.floor(r / h / 5)), w = q * h, m = 0, X = 0, Y = 0, Z = 0, px, py, pz, pl; for (k = Math.ceil((z - r + HALF) / w); k <= (z + r + HALF) / w; k++) for (j = Math.ceil((y - r + HALF) / w); j <= (y + r + HALF) / w; j++) for (i = Math.ceil((x - r + HALF) / w); i <= (x + r + HALF) / w; i++) {
+px = i * w - HALF; py = j * w - HALF; pz = k * w - HALF; d = Math.sqrt((px - x) * (px - x) + (py - y) * (py - y) + (pz - z) * (pz - z)); if (d >= r || this.at(i * q, j * q, k * q) <= 0) continue; pl = Math.sqrt(px * px + py * py + pz * pz); if (pl > 560 && pl > this.rad(px, py, pz)) continue;
+d = r - d; if (d > m) m = d; d = d * d / (r - d + 1e-4); X += (x - px) * d; Y += (y - py) * d; Z += (z - pz) * d; }
+if (!m) return this.dens(x, y, z) > 0 && this.normal(x, y, z, n, r * 0.5) ? r : 0; l = Math.sqrt(X * X + Y * Y + Z * Z); if (l < 1e-9) return 0; n[0] = X / l; n[1] = Y / l; n[2] = Z / l; return m;
+};
 P.depth = function (p) { return this.rad(p[0], p[1], p[2]) - Math.sqrt(G.dot(p, p)); };
 P.ray = function (o, d, max) { // Abstand bis zum Kuchen oder -1
 var t = 0, h = this.h, pt = 0, v = this.dens(o[0], o[1], o[2]); if (v > 0) return 0;
-for (var i = 0; i < 260 && t < max; i++) {
+for (var i = 0; i < 420 && t < max; i++) {
 pt = t; t += Math.max(-v * 0.62, h * 0.3); v = this.dens(o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t);
 if (v > 0) { var a = pt, b = t; for (var k = 0; k < 6; k++) { var m = (a + b) / 2; if (this.dens(o[0] + d[0] * m, o[1] + d[1] * m, o[2] + d[2] * m) > 0) b = m; else a = m; } return b <= max ? b : -1; }
 }
@@ -1667,10 +1681,20 @@ P.put = function (i, j, k, v, seen, tl) { var x = i >> 4, y = j >> 4, z = k >> 4
 P.coarsen = function () {
 var B = new Map(), old = this.B, self = this; this.L++; this.h *= 2; this.B = B; this.enc.clear(); this.lk = -1; for (var i = 0; i <= TOP; i++) this.sets[i].clear();
 old.forEach(function (b, k) {
-var x = k % 1024, y = Math.floor(k / 1024) % 1024, z = Math.floor(k / 1048576), nk = key(x >> 1, y >> 1, z >> 1), t = B.get(nk), ox = (x & 1) * 8, oy = (y & 1) * 8, oz = (z & 1) * 8; if (!t) { t = new Int8Array(4096).fill(SAT); B.set(nk, t); }
+var x = k % KM, y = Math.floor(k / KM) % KM, z = Math.floor(k / KK), nk = key(x >> 1, y >> 1, z >> 1), t = B.get(nk), ox = (x & 1) * 8, oy = (y & 1) * 8, oz = (z & 1) * 8; if (!t) { t = new Int8Array(4096).fill(SAT); B.set(nk, t); }
 for (var c = 0; c < 8; c++) for (var a = 0; a < 8; a++) for (var q = 0; q < 8; q++) { var v = b === EMPTY ? -SAT : b[(c * 2 << 8) | (a * 2 << 4) | (q * 2)]; t[((oz + c) << 8) | ((oy + a) << 4) | (ox + q)] = v === SAT || v === -SAT ? v : (v / 2) | 0; }
 });
-B.forEach(function (t, k) { var a = 0, e = 0; for (var i = 0; i < 4096; i++) { if (t[i] !== SAT) a++; if (t[i] < -QU * 1.2) e++; } if (!a) B.delete(k); else { if (e === 4096) B.set(k, EMPTY); self.mark(k % 1024, Math.floor(k / 1024) % 1024, Math.floor(k / 1048576)); } });
+B.forEach(function (t, k) { var a = 0, e = 0; for (var i = 0; i < 4096; i++) { if (t[i] !== SAT) a++; if (t[i] < -QU * 1.2) e++; } if (!a) B.delete(k); else { if (e === 4096) B.set(k, EMPTY); self.mark(k % KM, Math.floor(k / KM) % KM, Math.floor(k / KK)); } });
+};
+P.refine = function () {
+var old = this.B, B = new Map(), self = this, v = new Float32Array(17 * 17 * 17), L = this.L; function get(i, j, k) { var b = old.get(key(i >> 4, j >> 4, k >> 4)) || 0; return b === 0 ? SAT : b === EMPTY ? -SAT : b[((k & 15) << 8) | ((j & 15) << 4) | (i & 15)]; }
+old.forEach(function (b, q) {
+var x = q % KM, y = Math.floor(q / KM) % KM, z = Math.floor(q / KK), a, i, j, k, o; if (b !== EMPTY) for (k = 0, o = 0; k < 17; k++) for (j = 0; j < 17; j++) for (i = 0; i < 17; i++, o++) v[o] = i < 16 && j < 16 && k < 16 ? b[(k << 8) | (j << 4) | i] : get(x * 16 + i, y * 16 + j, z * 16 + k);
+for (a = 0; a < 8; a++) { var nk = key(x * 2 + (a & 1), y * 2 + ((a >> 1) & 1), z * 2 + (a >> 2)); if (b === EMPTY) { B.set(nk, EMPTY); continue; } var t = new Int8Array(4096), full = 0, none = 0, ox = (a & 1) * 8, oy = ((a >> 1) & 1) * 8, oz = (a >> 2) * 8;
+for (k = 0, o = 0; k < 16; k++) for (j = 0; j < 16; j++) for (i = 0; i < 16; i++, o++) { var X = ox + (i >> 1), Y = oy + (j >> 1), Z = oz + (k >> 1), p = (Z * 17 + Y) * 17 + X, u = i & 1, w = (j & 1) * 17, m = (k & 1) * 289, s = ((v[p] + v[p + u]) + (v[p + w] + v[p + w + u]) + (v[p + m] + v[p + m + u]) + (v[p + m + w] + v[p + m + w + u])) * 0.25; t[o] = s >= SAT ? SAT : s <= -SAT ? -SAT : s; if (t[o] === SAT) full++; else if (t[o] < -QU * 1.2) none++; }
+if (full < 4096) B.set(nk, none === 4096 ? EMPTY : t); }
+});
+this.L = L - 1; this.h /= 2; this.B = B; this.enc.clear(); this.lk = -1; for (var i = 0; i <= TOP; i++) this.sets[i].clear(); B.forEach(function (t, k) { self.mark(k % KM, Math.floor(k / KM) % KM, Math.floor(k / KK)); });
 };
 P.fraction = function () { return this.gone ? 1 : G.clamp(this.occ && this.occ.ok ? Math.max(this.eaten / this.total, 1 - this.occ.n / this.occ.n0) : this.eaten / this.total, 0, 1); };
 var ON = 128, OC = 12;
@@ -1701,15 +1725,20 @@ this.settleBricks(tl); this.eaten += n * OC * OC * OC; return { n: n, vol: n * O
 };
 var N = 16, SN = N + 3, CN = N + 2, S1 = SN, S2 = SN * SN, D = new Float32Array(SN * SN * SN), BS = new Float32Array(SN * SN * SN), VI = new Int16Array(CN * CN * CN), VB = new ArrayBuffer(CN * CN * CN * 20), V16 = new Int16Array(VB), V8 = new Int8Array(VB), VU = new Uint8ClampedArray(VB), IX = new Uint16Array(CN * CN * CN * 18), RS = new Float32Array(9 * 9 * 9), CO = [0, 1, S1, S1 + 1, S2, S2 + 1, S2 + S1, S2 + S1 + 1], ED = [0, 1, 2, 3, 4, 5, 6, 7, 0, 2, 1, 3, 4, 6, 5, 7, 0, 4, 1, 5, 2, 6, 3, 7], pc = new Float32Array(8);
 P.hasEdit = function (k, x, y, z) { return this.sets[k].has(key(x, y, z)); };
+P.nearEdit = function (k, ix, iy, iz) {
+var S = this.sets, L = this.L, s = Math.pow(2, k - L), m = s / 16 * 1.6, a = ix * s - m, b = iy * s - m, c = iz * s - m, w = s + 2 * m; // in feinsten Würfeln gerechnet
+function go(q, x, y, z) { if (!S[q].has(key(x, y, z))) return false; var t = Math.pow(2, q - L); if (x * t > a + w || (x + 1) * t < a || y * t > b + w || (y + 1) * t < b || z * t > c + w || (z + 1) * t < c) return false; if (q === L) return true; for (var i = 0; i < 8; i++) if (go(q - 1, x * 2 + (i & 1), y * 2 + ((i >> 1) & 1), z * 2 + (i >> 2))) return true; return false; }
+for (var l = iz - 1; l <= iz + 1; l++) for (var j = iy - 1; j <= iy + 1; j++) for (var i = ix - 1; i <= ix + 1; i++) if (i >= 0 && j >= 0 && l >= 0 && go(k, i, j, l)) return true; return false;
+};
 P.surface = function (k, ix, iy, iz) { // Kann dieser Würfel überhaupt Oberfläche enthalten?
-if (this.gone) return false; var s = 3 * Math.pow(2, k), a = s * 0.5, x = -HALF + ix * s + a, y = -HALF + iy * s + a, z = -HALF + iz * s + a, l = Math.sqrt(x * x + y * y + z * z), r = s * 0.98; if (l - r > this.rmax) return false; if (l + r > this.rmin) return true;
+if (this.gone) return false; var s = H0 * 16 * Math.pow(2, k), a = s * 0.5, x = -HALF + ix * s + a, y = -HALF + iy * s + a, z = -HALF + iz * s + a, l = Math.sqrt(x * x + y * y + z * z), r = s * 0.98; if (l - r > this.rmax) return false; if (l + r > this.rmin) return true;
 for (var c = iz - 1; c <= iz + 1; c++) for (var b = iy - 1; b <= iy + 1; b++) for (var d = ix - 1; d <= ix + 1; d++) if (this.sets[k].has(key(d, b, c))) return true; return false;
 };
 P.mesh = function (k, ix, iy, iz) {
 var hk = H0 * Math.pow(2, k), s = hk * N, ox = -HALF + ix * s, oy = -HALF + iy * s, oz = -HALF + iz * s, i, j, l, o = 0, x, y, z, v, any = 0, all = 1, self = this, L = this.L, st = 1 << Math.max(0, k - L);
 var cx = ox + s / 2, cy = oy + s / 2, cz = oz + s / 2, cl = Math.sqrt(cx * cx + cy * cy + cz * cz), deep = cl + s < 560;
-if (!deep && k <= 4) {
-var g = k <= 3 ? 5 : 9, step = (N + 2) / (g - 1), u = 0; for (l = 0; l < g; l++) for (j = 0; j < g; j++) for (i = 0; i < g; i++) RS[u++] = this.rad(ox + (i * step - 1) * hk, oy + (j * step - 1) * hk, oz + (l * step - 1) * hk);
+if (!deep && k <= 4 + FINE) {
+var g = k <= 3 + FINE ? 5 : 9, step = (N + 2) / (g - 1), u = 0; for (l = 0; l < g; l++) for (j = 0; j < g; j++) for (i = 0; i < g; i++) RS[u++] = this.rad(ox + (i * step - 1) * hk, oy + (j * step - 1) * hk, oz + (l * step - 1) * hk);
 for (l = 0; l < SN; l++) { z = oz + (l - 1) * hk; var fz = l / step, kz = Math.min(g - 2, fz | 0); fz -= kz; for (j = 0; j < SN; j++) { y = oy + (j - 1) * hk; var fy = j / step, ky = Math.min(g - 2, fy | 0); fy -= ky; var q = (kz * g + ky) * g, yz = y * y + z * z;
 for (i = 0; i < SN; i++) { x = ox + (i - 1) * hk; var fx = i / step, kx = Math.min(g - 2, fx | 0); fx -= kx; var w = q + kx, g2 = g * g, r = ((RS[w] * (1 - fx) + RS[w + 1] * fx) * (1 - fy) + (RS[w + g] * (1 - fx) + RS[w + g + 1] * fx) * fy) * (1 - fz) + ((RS[w + g2] * (1 - fx) + RS[w + g2 + 1] * fx) * (1 - fy) + (RS[w + g2 + g] * (1 - fx) + RS[w + g2 + g + 1] * fx) * fy) * fz; BS[o++] = r - Math.sqrt(x * x + yz); } } }
 } else for (l = 0; l < SN; l++) { z = oz + (l - 1) * hk; for (j = 0; j < SN; j++) { y = oy + (j - 1) * hk; for (i = 0; i < SN; i++) { x = ox + (i - 1) * hk; r = Math.sqrt(x * x + y * y + z * z); BS[o++] = deep || r < 560 ? 640 - r : this.rad(x, y, z) - r; } } }
@@ -1719,7 +1748,8 @@ if (edits) {
 var bx = ix * N * st, by = iy * N * st, bz = iz * N * st, qs = 1 / QU / st, lb = 0, lx = -1, ly = -1, lz = -1; o = 0;
 for (l = 0; l < SN; l++) { var gz = bz + (l - 1) * st; for (j = 0; j < SN; j++) { var gy = by + (j - 1) * st; for (i = 0; i < SN; i++, o++) { var gx = bx + (i - 1) * st; if (gx < 0 || gy < 0 || gz < 0) continue; var tx = gx >> 4, ty = gy >> 4, tz = gz >> 4; if (tx !== lx || ty !== ly || tz !== lz) { lb = this.B.get(key(tx, ty, tz)) || 0; lx = tx; ly = ty; lz = tz; } if (lb === 0) continue; if (lb === EMPTY) { if (D[o] > -3 / st) D[o] = -3 / st; continue; } v = lb[((gz & 15) << 8) | ((gy & 15) << 4) | (gx & 15)]; if (v !== SAT && v * qs < D[o]) D[o] = v * qs; } } }
 }
-var nv = 0, ni = 0, dep0 = 640 - cl, C = this._c || (this._c = new Float32Array(8)); VI.fill(-1);
+var nv = 0, ni = 0, dep0 = BS[((SN >> 1) * SN + (SN >> 1)) * SN + (SN >> 1)], // Bezugstiefe: die Mitte dieses Würfels, sonst reicht der Zahlenbereich bei feinen Würfeln auf Bergen nicht
+C = this._c || (this._c = new Float32Array(8)); VI.fill(-1);
 for (l = 0; l < CN; l++) for (j = 0; j < CN; j++) for (i = 0; i < CN; i++) {
 o = (l * SN + j) * SN + i; var m = 0; for (var e = 0; e < 8; e++) { pc[e] = D[o + CO[e]]; if (pc[e] > 0) m |= 1 << e; } if (m === 0 || m === 255) continue;
 var px = 0, py = 0, pz = 0, n = 0; for (e = 0; e < 24; e += 2) { var a = ED[e], b = ED[e + 1]; if (((m >> a) & 1) === ((m >> b) & 1)) continue; var t = pc[a] / (pc[a] - pc[b]); px += (a & 1) + ((b & 1) - (a & 1)) * t; py += ((a >> 1) & 1) + (((b >> 1) & 1) - ((a >> 1) & 1)) * t; pz += (a >> 2) + ((b >> 2) - (a >> 2)) * t; n++; }
@@ -1763,7 +1793,7 @@ else { if (!dec.bit(p, k)) { q[i] = m; continue; } var neg = dec.bit(p, 10 + (m 
 var qb = new Int8Array(4096);
 var pz = new Int8Array(18 * 18 * 18);
 P.pack = function (b, k) {
-var X = (k % 1024) * 16, Y = (Math.floor(k / 1024) % 1024) * 16, Z = Math.floor(k / 1048576) * 16, x, y, z, o, i, s, n;
+var X = (k % KM) * 16, Y = (Math.floor(k / KM) % KM) * 16, Z = Math.floor(k / KK) * 16, x, y, z, o, i, s, n;
 for (z = -1, o = 0; z < 17; z++) for (y = -1; y < 17; y++) for (x = -1; x < 17; x++, o++) pz[o] = (x >= 0 && y >= 0 && z >= 0 && x < 16 && y < 16 && z < 16 ? b[(z << 8) | (y << 4) | x] : this.at(X + x, Y + y, Z + z)) > 0 ? 1 : 0;
 for (z = 0, i = 0; z < 16; z++) for (y = 0; y < 16; y++) for (x = 0; x < 16; x++, i++) {
 if (b[i] === SAT || b[i] === -SAT) { qb[i] = b[i] > 0 ? 8 : -8; continue; } o = ((z + 1) * 18 + y + 1) * 18 + x + 1; s = pz[o]; n = 0;
@@ -1774,13 +1804,14 @@ qb[i] = n ? (s ? G.clamp(Math.round(b[i] / 16), 1, 7) : G.clamp(Math.round(b[i] 
 P.save = function () {
 var self = this, e = [], m = []; this.B.forEach(function (b, k) { if (b === EMPTY) { e.push(k); return; } var s = self.enc.get(k); if (s === undefined) { self.pack(b, k); var E = new Enc(); code(qb, E, null); var o = E.end(), n = o.length; while (n > 5 && !o[n - 1]) n--; s = k.toString(36) + ':' + b64(o, n); self.enc.set(k, s); } m.push(s); });
 e.sort(function (a, b) { return a - b; }); var l = 0, r = []; e.forEach(function (k) { r.push((k - l).toString(36)); l = k; });
-return { L: this.L, e: r.join(','), m: m.join(';'), v: Math.round(this.eaten * 100) / 100, g: this.gone ? 1 : 0 };
+return { f: FINE, L: this.L, e: r.join(','), m: m.join(';'), v: Math.round(this.eaten * 100) / 100, g: this.gone ? 1 : 0 };
 };
 P.load = function (d) {
-var self = this; this.L = d.L; this.h = H0 * Math.pow(2, d.L); this.B = new Map(); this.enc.clear(); this.lk = -1; this.eaten = d.v; this.gone = !!d.g; this.occ = null; for (var i = 0; i <= TOP; i++) this.sets[i].clear(); var l = 0;
-var mk = function (k) { self.mark(k % 1024, Math.floor(k / 1024) % 1024, Math.floor(k / 1048576)); };
-if (d.e) d.e.split(',').forEach(function (s) { l += parseInt(s, 36); self.B.set(l, EMPTY); mk(l); });
-if (d.m) d.m.split(';').forEach(function (s) { var q = s.split(':'), k = parseInt(q[0], 36), b = new Int8Array(4096); code(qb, null, new Dec(unb64(q[1]))); for (var i = 0; i < 4096; i++) b[i] = qb[i] === 8 ? SAT : qb[i] === -8 ? -SAT : qb[i] * 16; self.B.set(k, b); self.enc.set(k, s); mk(k); });
+var self = this, V = d.f ? 0 : 1; this.L = d.L + (V ? FINE : 0); this.h = H0 * Math.pow(2, this.L); // V: alter Spielstand mit anderer Zählung
+var re = function (k) { return V ? key(k % 1024, Math.floor(k / 1024) % 1024, Math.floor(k / 1048576)) : k; }; this.B = new Map(); this.enc.clear(); this.lk = -1; this.eaten = d.v; this.gone = !!d.g; this.occ = null; for (var i = 0; i <= TOP; i++) this.sets[i].clear(); var l = 0;
+var mk = function (k) { self.mark(k % KM, Math.floor(k / KM) % KM, Math.floor(k / KK)); };
+if (d.e) d.e.split(',').forEach(function (s) { l += parseInt(s, 36); var k = re(l); self.B.set(k, EMPTY); mk(k); });
+if (d.m) d.m.split(';').forEach(function (s) { var q = s.split(':'), k = re(parseInt(q[0], 36)), b = new Int8Array(4096); code(qb, null, new Dec(unb64(q[1]))); for (var i = 0; i < 4096; i++) b[i] = qb[i] === 8 ? SAT : qb[i] === -8 ? -SAT : qb[i] * 16; self.B.set(k, b); if (!V) self.enc.set(k, s); mk(k); });
 };
 G.Planet = Planet;
 })();
@@ -1790,11 +1821,12 @@ G.Planet = Planet;
 function Bitten(prop) {
 var T = prop.T, g = G.typeGrid(T); this.prop = prop; this.g = g;
 var n = g.nx * g.ny * g.nz; this.e = new Uint8Array(n); this.left = this.full = g.solid; this.dirty = true; this.meshDirty = true; this.last = 0;
-this.lo = [g.nx, g.ny, g.nz]; this.hi = [0, 0, 0]; this.mesh = null; this.weak = 0; this.z = null;
+this.lo = [g.nx, g.ny, g.nz]; this.hi = [0, 0, 0]; this.mesh = null; this.weak = 0; this.z = null; this.f = null; this.e0 = null; this.lk = this.mt = null; this.list = []; // lk = getrennte Nachbarzellen, f = feines Raster (siehe unten)
 }
 var P = Bitten.prototype;
 P.bite = function (c, r) {
-var g = this.g, k = g.c; r = Math.max(r, k * 1.3);
+var g = this.g, k = g.c; if (!this.f && r < k * 1.3) { if (this.left < g.solid || this.prop.box) this.e0 = this.e.slice(); this.setFine(this.fineFor(r)); }
+while (this.f && r > 5.5 * this.f.c) this.setFine(this.f.m >> 1); if (this.f) return this.biteF(c, r); r = Math.max(r, k * 1.3);
 var cx = (c[0] - g.ox) / k, cy = (c[1] - g.oy) / k, cz = (c[2] - g.oz) / k, R = r / k, m = R + 2.5, cnt = 0; this.hit = 0;
 var x0 = Math.max(0, Math.floor(cx - m)), x1 = Math.min(g.nx - 1, Math.ceil(cx + m)), y0 = Math.max(0, Math.floor(cy - m)), y1 = Math.min(g.ny - 1, Math.ceil(cy + m)), z0 = Math.max(0, Math.floor(cz - m)), z1 = Math.min(g.nz - 1, Math.ceil(cz + m));
 for (var z = z0; z <= z1; z++) for (var y = y0; y <= y1; y++) for (var x = x0; x <= x1; x++) {
@@ -1809,7 +1841,7 @@ this.left -= cnt; this.dirty = this.meshDirty = true; this.z = null; // z = gepa
 return cnt / g.solid;
 };
 P.crumbs = function (r) { // Sind nur noch Brösel übrig, die man kaum treffen kann? r = Löffelradius im Objektraum. Randzellen ohne Füllung sind fast unsichtbar und zählen nur ein Viertel
-var g = this.g, e = this.e, d = g.d, n = d.length, i, a = 0, b = 0; if (this.left > g.solid * 0.03 + 6) return false; if (!g.shell) { for (i = 0; i < n; i++) if (d[i] < 160) b++; g.shell = b; }
+var g = this.g, e = this.e, d = g.d, n = d.length, i, a = 0, b = 0; if (this.f) { r /= g.c; r = Math.max(0.15, r * r * r * 2); if (this.left > r * 2 + 1) return false; this.sure(); var C = this.f.cells(), s; for (i = 0; i < n && b <= r; i++) { s = C[i]; if (s) b += s.v * (1 - eaten(e[i])); else if (e[i] >= 128) continue; else if (d[i] < 172) b += d[i] < 104 ? 1 : d[i] < 128 ? 0.5 : 0.15; } return b <= r; } if (this.left > g.solid * 0.03 + 6) return false; if (!g.shell) { for (i = 0; i < n; i++) if (d[i] < 160) b++; g.shell = b; }
 for (i = 0; i < n; i++) if (d[i] < 160 && e[i] < 128) a++; a = this.left + Math.max(0, a - this.left) * 0.25; r /= g.c; return a <= Math.max(3, Math.min(g.shell * 0.008, r * r * r * 0.6));
 };
 function tri(a, g, x, y, z) {
@@ -1820,8 +1852,13 @@ return ((a[o] * (1 - u) + a[o + 1] * u) * (1 - v) + (a[o + sx] * (1 - u) + a[o +
 ((a[o + sl] * (1 - u) + a[o + sl + 1] * u) * (1 - v) + (a[o + sl + sx] * (1 - u) + a[o + sl + sx + 1] * u) * v) * w;
 }
 G.gridSample = tri;
+var WEG = 0.9;
+function enc(q) { return q <= 0 ? 0 : Math.round(q < WEG ? 1 + q / WEG * 126 : 129 + (q - WEG) / (1 - WEG) * 126); }
+function eaten(e) { return e < 1 ? 0 : e < 128 ? (e - 1) / 126 * WEG : Math.min(1, WEG + Math.max(0, e - 129) / 126 * (1 - WEG)); }
+G.eaten = eaten; G.halfE = function (e) { return e < 1 ? e : 128 + (eaten(e) - 0.5) * 254; }; // halfE: Wert mit der Kante bei der Hälfte, wie im groben Raster
 P.eatenAt = function (x, y, z) { var v = tri(this.e, this.g, x, y, z); return v !== null && v > 128; };
-P.build = function () {
+P.build = function () { return this.f ? this.f.build() : this.dense(); };
+P.dense = function () {
 var g = this.g, e = this.e, D = g.d, sx = g.nx, sl = g.nx * g.ny, pos = [], nor = [], idx = [], map = {}, self = this;
 var x0 = Math.max(0, this.lo[0] - 1), y0 = Math.max(0, this.lo[1] - 1), z0 = Math.max(0, this.lo[2] - 1), x1 = Math.min(g.nx - 2, this.hi[0]), y1 = Math.min(g.ny - 2, this.hi[1]), z1 = Math.min(g.nz - 2, this.hi[2]);
 var off = [0, 1, sx, sx + 1, sl, sl + 1, sl + sx, sl + sx + 1], ED = [0, 1, 2, 3, 4, 5, 6, 7, 0, 2, 1, 3, 4, 6, 5, 7, 0, 4, 1, 5, 2, 6, 3, 7];
@@ -1850,7 +1887,6 @@ if (s !== (e[o + 1] >= 128)) quad(map[o - sx - sl], map[o - sl], map[o], map[o -
 if (s !== (e[o + sx] >= 128)) quad(map[o - 1 - sl], map[o - 1], map[o], map[o - sl], s);
 if (s !== (e[o + sl] >= 128)) quad(map[o - 1 - sx], map[o - sx], map[o], map[o - 1], s);
 }
-this.meshDirty = false;
 return { pos: new Float32Array(pos), nor: new Int8Array(nor), idx: new Uint16Array(idx) };
 };
 P.atlas = function () {
@@ -1859,6 +1895,162 @@ var p = this.px, i = 0;
 for (var z = 0; z < g.nz; z++) { var X = (z % this.cols) * g.nx, Y = ((z / this.cols) | 0) * g.ny; for (var y = 0; y < g.ny; y++) { var o = ((Y + y) * this.tw + X) * 2; for (var x = 0; x < g.nx; x++, i++, o += 2) { p[o] = this.e[i]; p[o + 1] = g.d[i]; } } }
 return p;
 };
+var FULL = 65535, OFF = [0, 1, 9, 10, 81, 82, 90, 91], EDG = [0, 1, 2, 3, 4, 5, 6, 7, 0, 2, 1, 3, 4, 6, 5, 7, 0, 4, 1, 5, 2, 6, 3, 7], CAP = function () { return G.weak ? 420 : 1100; };
+function Fine(B, m) {
+var g = B.g; this.T = B.prop.T; this.g = g; this.m = m; this.c = g.c / m; this.nx = (g.nx - 1) * m + 1; this.ny = (g.ny - 1) * m + 1; this.nz = (g.nz - 1) * m + 1; this.bx = Math.ceil((this.nx - 1) / 8); this.by = Math.ceil((this.ny - 1) / 8); this.bz = Math.ceil((this.nz - 1) / 8);
+this.pg = new Uint16Array(this.bx * this.by * this.bz); this.S = []; this.free = []; this.n = 0; this.up = {}; this.pgUp = true; this.geo = {}; this.hit = 0; // pg: 0 = unberührt, FULL = ganz weg, sonst Platz + 1 in S
+}
+var F = Fine.prototype;
+F.copy = function (B) { // für ein abgebrochenes Stück: gleiche Löcher, eigener Speicher
+var o = new Fine(B, this.m), i, q; o.pg = new Uint16Array(this.pg); o.free = this.free.slice(); o.n = this.n; for (i = 0; i < this.S.length; i++) { q = this.S[i]; o.S.push(q && { x: q.x, y: q.y, z: q.z, e: new Uint8Array(q.e), d: q.d, v: null, q: null, id: q.id }); if (q) { o.up[i] = 1; o.touch(q); } } return o;
+};
+F.make = function (x, y, z) { // Würfel anlegen; null, wenn dort nichts vom Objekt ist
+var k = this.c, h = k * 4, P = this.T.prims, g = this.g, ox = g.ox + x * 8 * k, oy = g.oy + y * 8 * k, oz = g.oz + z * 8 * k, r = 7 * k, L = [], i, j, a, b, c, s, v, d; for (i = 0; i < P.length; i++) if (G.sdPrim(P[i], ox + h, oy + h, oz + h) < r * 1.25 + 2.6 * k) L.push(P[i]); if (!L.length) return null;
+d = new Uint8Array(729); var near = false; for (c = 0, i = 0; c < 9; c++) for (b = 0; b < 9; b++) for (a = 0; a < 9; a++, i++) { s = 1e9; for (j = 0; j < L.length; j++) { v = G.sdPrim(L[j], ox + a * k, oy + b * k, oz + c * k); if (v < s) s = v; } v = 128 + s / k * 50; d[i] = v < 0 ? 0 : v > 255 ? 255 : v; if (v < 200) near = true; } if (!near) return null;
+var q = { x: x, y: y, z: z, e: new Uint8Array(729), d: d, v: null, q: null, id: this.free.length ? this.free.pop() : this.S.length }; this.S[q.id] = q; this.pg[(z * this.by + y) * this.bx + x] = q.id + 1; this.n++; this.pgUp = true; return q;
+};
+F.kill = function (q) { this.pg[(q.z * this.by + q.y) * this.bx + q.x] = FULL; this.S[q.id] = null; this.free.push(q.id); this.n--; delete this.up[q.id]; this.pgUp = true; this.touch(q); };
+F.touch = function (q) { this.geo[(q.z * this.by + q.y) * this.bx + q.x] = 1; }; // Netz hier neu bauen
+F.stamp = function (c, r) { // Kugel wegnehmen. Rückgabe: Zahl neu gegessener Zellen
+var g = this.g, k = this.c, cx = (c[0] - g.ox) / k, cy = (c[1] - g.oy) / k, cz = (c[2] - g.oz) / k, R = r / k, m = R + 2.5, mm = (R + 2.75) * (R + 2.75), n = 0, hit = 0, x, y, z, a, b, d, i, q, pi, s, v, o, X, Y, Z, w;
+for (z = Math.max(0, Math.floor((cz - m) / 8)); z <= Math.min(this.bz - 1, Math.floor((cz + m) / 8)); z++) for (y = Math.max(0, Math.floor((cy - m) / 8)); y <= Math.min(this.by - 1, Math.floor((cy + m) / 8)); y++) for (x = Math.max(0, Math.floor((cx - m) / 8)); x <= Math.min(this.bx - 1, Math.floor((cx + m) / 8)); x++) {
+pi = (z * this.by + y) * this.bx + x; if (this.pg[pi] === FULL) continue; X = x * 8 - cx; Y = y * 8 - cy; Z = z * 8 - cz;
+a = Math.max(X, 0, -X - 8); b = Math.max(Y, 0, -Y - 8); d = Math.max(Z, 0, -Z - 8); if (a * a + b * b + d * d > m * m) continue; q = this.pg[pi] ? this.S[this.pg[pi] - 1] : this.make(x, y, z);
+if (!q) { a = Math.max(Math.abs(X), Math.abs(X + 8)); b = Math.max(Math.abs(Y), Math.abs(Y + 8)); d = Math.max(Math.abs(Z), Math.abs(Z + 8)); if (a * a + b * b + d * d < R * R) { this.pg[pi] = FULL; this.pgUp = true; } continue; }
+var e = q.e, D = q.d, all = 1; for (d = 0, i = 0; d < 9; d++) for (b = 0; b < 9; b++) { w = (Y + b) * (Y + b) + (Z + d) * (Z + d); for (a = 0; a < 9; a++, i++) {
+s = (X + a) * (X + a) + w; if (s < mm) { s = R - Math.sqrt(s); s += (G.hash2(x * 8 + a + (z * 8 + d) * 57, y * 8 + b, 3) - 0.5) * 0.45; v = 128 + s * 50; v = v < 1 ? 1 : v > 255 ? 255 : v | 0; o = e[i]; if (v > o) { e[i] = v; if (o < 128 && v >= 128 && a < 8 && b < 8 && d < 8) { if (D[i] < 128) n++; if (D[i] < 172) hit++; } } } if (e[i] < 250) all = 0; } }
+if (all) this.kill(q); else { this.up[q.id] = 1; this.touch(q); }
+}
+this.hit = hit; return n;
+};
+F.mask = function (M, A, E) { // abgetrennte Teile aus der groben Maske übernehmen (A, E: nur dieser Zellenbereich); false = zu viele Würfel
+var g = this.g, m = this.m, sx = g.nx, sl = sx * g.ny, t = 8 / m, lo = 128 - 127 / m, hi = 128 + 122 / m, x, y, z, a, b, c, i, v, mn, mx, q, pi, W = [this.bx - 1, this.by - 1, this.bz - 1], X = [0, 0, 0]; if (A) for (i = 0; i < 3; i++) { X[i] = Math.max(0, Math.floor((A[i] - 1) / t)); W[i] = Math.min(W[i], Math.ceil((E[i] + 1) / t) - 1); }
+for (z = X[2]; z <= W[2]; z++) for (y = X[1]; y <= W[1]; y++) for (x = X[0]; x <= W[0]; x++) {
+pi = (z * this.by + y) * this.bx + x; if (this.pg[pi] === FULL) continue; mn = 255; mx = 0; for (c = Math.floor(z * t); c <= Math.min(g.nz - 1, Math.ceil((z + 1) * t)); c++) for (b = Math.floor(y * t); b <= Math.min(g.ny - 1, Math.ceil((y + 1) * t)); b++) for (a = Math.floor(x * t); a <= Math.min(sx - 1, Math.ceil((x + 1) * t)); a++) { v = M[c * sl + b * sx + a]; if (v < mn) mn = v; if (v > mx) mx = v; }
+if (mx <= lo) continue; q = this.pg[pi] ? this.S[this.pg[pi] - 1] : null; if (mn >= hi) { if (q) this.kill(q); else { this.pg[pi] = FULL; this.pgUp = true; } continue; } if (!q) q = this.make(x, y, z); if (!q) { if (mn >= 128) { this.pg[pi] = FULL; this.pgUp = true; } continue; } if (!A && !this.n0 && this.n > CAP()) return false;
+for (c = 0, i = 0; c < 9; c++) for (b = 0; b < 9; b++) for (a = 0; a < 9; a++, i++) { v = tri(M, g, g.ox + (x * 8 + a) * this.c, g.oy + (y * 8 + b) * this.c, g.oz + (z * 8 + c) * this.c); if (v === null) { v = M[Math.min(g.nz - 1, Math.floor((z * 8 + c) / m)) * sl + Math.min(g.ny - 1, Math.floor((y * 8 + b) / m)) * sx + Math.min(sx - 1, Math.floor((x * 8 + a) / m))]; } v = 128 + (v - 128) * m; v = v < 0 ? 0 : v > 255 ? 255 : v | 0; if (v > q.e[i]) q.e[i] = v; }
+this.up[q.id] = 1; this.touch(q); } return true;
+};
+F.cells = function () { var k = this.g.n + '_' + this.m, T = this.T; if (!T.cs) T.cs = {}; return T.cs[k] || (T.cs[k] = {}); }; // Messpunkte je Zelle, für alle Objekte dieser Art gemeinsam
+function inCell(L, c, cx, cy, cz, x, y, z) {
+function f(x, y, z) { for (var m = 1e9, k = 0; k < L.length; k++) m = Math.min(m, G.sdPrim(L[k], cx + x, cy + y, cz + z)); return m; }
+var e = c * 0.02, v = f(x, y, z), X = f(x + e, y, z) - v, Y = f(x, y + e, z) - v, Z = f(x, y, z + e) - v, l = Math.sqrt(X * X + Y * Y + Z * Z) || 1, h = c * 0.501; v = (v + e) / l; x -= X * v; y -= Y * v; z -= Z * v; return Math.abs(x) < h && Math.abs(y) < h && Math.abs(z) < h;
+}
+F.cell2 = function (B, x, y, z) {
+var g = this.g, i = (z * g.ny + y) * g.nx + x, m = this.m, n = Math.min(4, m), q = m / n, h = n / 2, N = n + 1, C = this.cells(), s = C[i], a, b, c, o, X, Y, Z, k, T = 0, E = 0, t = this.t3, u = this.e3, e, p; if (!t) { t = this.t3 = new Uint8Array(15); u = this.e3 = new Uint8Array(15); }
+if (!s) { s = C[i] = new Uint8Array(N * N * N); if (g.d[i] < 82) s.fill(1); else if (g.d[i] < 182) { var P = this.T.prims, L = [], cx = g.ox + x * g.c, cy = g.oy + y * g.c, cz = g.oz + z * g.c, d = g.c / n; for (k = 0; k < P.length; k++) if (G.sdPrim(P[k], cx, cy, cz) < g.c * 1.1) L.push(P[k]); if (L.length) for (c = 0, o = 0; c < N; c++) for (b = 0; b < N; b++) for (a = 0; a < N; a++, o++) for (k = 0; k < L.length; k++) { p = G.sdPrim(L[k], cx + (a - h) * d, cy + (b - h) * d, cz + (c - h) * d); if (p < 0) { s[o] = 1; T = 1; break; } if (p < g.c * 0.11) s[o] = 2; }
+for (c = 0, o = 0; c < N; c++) for (b = 0; b < N; b++) for (a = 0; a < N; a++, o++) if (s[o] === 2) s[o] = !T && inCell(L, g.c, cx, cy, cz, (a - h) * d, (b - h) * d, (c - h) * d) ? 1 : 0; T = 0; } for (o = 0, s.v = 0; o < s.length; o++) s.v += s[o] / s.length; } // 2 = knapp daneben: zählt nur bei hauchdünnen Teilen, die sonst kein Messpunkt trifft
+for (k = 0; k < 15; k++) t[k] = u[k] = 0;
+for (c = 0, o = 0; c < N; c++) for (b = 0; b < N; b++) for (a = 0; a < N; a++, o++) { if (!s[o]) continue; X = x * m + (a - h) * q; Y = y * m + (b - h) * q; Z = z * m + (c - h) * q; if (X < 0 || Y < 0 || Z < 0 || X >= this.nx || Y >= this.ny || Z >= this.nz) continue;
+T++; t[a]++; t[5 + b]++; t[10 + c]++; p = this.pg[((Z >> 3) * this.by + (Y >> 3)) * this.bx + (X >> 3)]; e = p === FULL || (p && this.S[p - 1].e[((Z & 7) * 9 + (Y & 7)) * 9 + (X & 7)] >= 128); if (e) { E++; u[a]++; u[5 + b]++; u[10 + c]++; } }
+var K = 0; for (k = 0; k < 3; k++) for (a = 0; a < N; a++) { o = k * 5 + a; if (t[o] && u[o] >= t[o] * 0.92) { if (a <= h) K |= 1 << (k * 2); if (a >= h) K |= 2 << (k * 2); } } B.lk[i] = K; for (b = 0, p = 1; b < N; b++) if (t[5 + b] > 2) p = Math.min(p, 1 - u[5 + b] / t[5 + b]); B.wk[i] = Math.round(p * 255); // was die schwächste waagrechte Scheibe dieser Zelle noch trägt
+B.mt[i] = T ? 1 : 2; if (!T) return; k = B.e[i]; e = enc(E / T); B.e[i] = e; if (g.d[i] < 128) { if (k < 128 && e >= 128) B.left--; else if (k >= 128 && e < 128) B.left++; }
+};
+F.loose = function (lo, hi, max) {
+var self = this, sx = hi[0] - lo[0] + 1, sy = hi[1] - lo[1] + 1, sz = hi[2] - lo[2] + 1, n = sx * sy * sz, A = this.lo3 && this.lo3.length >= n ? this.lo3 : (this.lo3 = new Uint8Array(n)), Q = [], C, i, x, y, z, o, k, r, held, D = [[-1, 0, 0], [1, 0, 0], [0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1]], g = this.g, P = this.T.prims, gone = 0;
+function st(x, y, z) { // 1 = Kuchen, 2 = Luft, 3 = unberührter Würfel
+if (x < 0 || y < 0 || z < 0 || x >= self.nx || y >= self.ny || z >= self.nz) return 2; var p = self.pg[((z >> 3) * self.by + (y >> 3)) * self.bx + (x >> 3)]; if (!p) return 3; if (p === FULL) return 2; var q = self.S[p - 1], i = ((z & 7) * 9 + (y & 7)) * 9 + (x & 7); return q.d[i] < 130 && q.e[i] < 128 ? 1 : 2; }
+for (z = lo[2], i = 0; z <= hi[2]; z++) for (y = lo[1]; y <= hi[1]; y++) for (x = lo[0]; x <= hi[0]; x++, i++) A[i] = st(x, y, z);
+for (i = 0; i < n; i++) { if (A[i] !== 1) continue; C = [i]; Q.push(i); A[i] = 4; held = false;
+while (Q.length) { o = Q.pop(); x = o % sx; y = ((o / sx) | 0) % sy; z = (o / (sx * sy)) | 0; if (x === 0 && lo[0] > 0 || y === 0 && lo[1] > 0 || z === 0 && lo[2] > 0 || x === sx - 1 && hi[0] < this.nx - 1 || y === sy - 1 && hi[1] < this.ny - 1 || z === sz - 1 && hi[2] < this.nz - 1) held = true;
+for (k = 0; k < 6; k++) { var X = x + D[k][0], Y = y + D[k][1], Z = z + D[k][2]; if (X < 0 || Y < 0 || Z < 0 || X >= sx || Y >= sy || Z >= sz) continue; r = (Z * sy + Y) * sx + X; if (A[r] === 1) { A[r] = 4; C.push(r); Q.push(r); } else if (!held && A[r] === 3 && G.sdPrims(P, g.ox + (X + lo[0]) * this.c, g.oy + (Y + lo[1]) * this.c, g.oz + (Z + lo[2]) * this.c) < 0) held = true; } }
+if (held || C.length > max) continue; gone += C.length; for (k = 0; k < C.length; k++) this.clear(lo[0] + C[k] % sx, lo[1] + ((C[k] / sx) | 0) % sy, lo[2] + ((C[k] / (sx * sy)) | 0)); }
+return gone;
+};
+F.clear = function (x, y, z) { // Punkt samt Luft daneben auf "weg" setzen, auch in den Nachbarwürfeln, die ihn mitbenutzen
+for (var c = -1; c <= 1; c++) for (var b = -1; b <= 1; b++) for (var a = -1; a <= 1; a++) { var X = x + a, Y = y + b, Z = z + c, me = !a && !b && !c; if (X < 0 || Y < 0 || Z < 0) continue; for (var k = 0; k < 8; k++) { var i = X >> 3, j = Y >> 3, l = Z >> 3, u = X & 7, v = Y & 7, w = Z & 7; if (k & 1) { if (u) continue; i--; u = 8; } if (k & 2) { if (v) continue; j--; v = 8; } if (k & 4) { if (w) continue; l--; w = 8; } var q = this.cell(i, j, l); if (!q) continue; var o = (w * 9 + v) * 9 + u; if (me || q.d[o] >= 128) { q.e[o] = 255; this.up[q.id] = 1; this.touch(q); } } }
+};
+F.crumb = function () { return Math.min(1500, 6 * this.m * this.m * this.m); }; // größer darf ein Krümel nicht sein, sonst ist es ein Stück und fällt nach den Regeln der Physik
+F.sweep = function () { // einmal das ganze Raster nach losen Krümeln absuchen (nach Laden, Zerbrechen, Vergröbern und in Esspausen)
+var S = this.S, n = S.length, V = new Uint8Array(n * 512), st = [], C, self = this, g = this.g, P = this.T.prims, i, j, q, o, x, y, z, c, held, gone = 0, D = [], k, max = this.crumb(), some = false, big = null;
+for (i = 0; i < n; i++) if (q = S[i]) for (z = 0, j = i * 512; z < 8; z++) for (y = 0; y < 8; y++) for (x = 0, o = (z * 9 + y) * 9; x < 8; x++, j++, o++) if (q.d[o] < 130 && q.e[o] < 128) V[j] = 1;
+function go(x, y, z, q, l) { // Nachbarpunkt; l = seine Nummer im selben Würfel oder -1
+var r = q; if (l < 0) { var X = x >> 3, Y = y >> 3, Z = z >> 3; if (x < 0 || y < 0 || z < 0 || X >= self.bx || Y >= self.by || Z >= self.bz) return; var p = self.pg[(Z * self.by + Y) * self.bx + X]; if (p === FULL) return; if (!p) { if (!held && G.sdPrims(P, g.ox + x * self.c, g.oy + y * self.c, g.oz + z * self.c) < 0) held = true; return; } r = p - 1; l = ((z & 7) * 8 + (y & 7)) * 8 + (x & 7); }
+l += r * 512; if (V[l] === 1) { V[l] = 2; st.push(l); }
+}
+for (i = 0; i < V.length; i++) { if (V[i] !== 1) continue; V[i] = 2; st.push(i); C = []; c = 0; held = false;
+while (st.length) { j = st.pop(); if (++c <= max) C.push(j); else held = true; o = j >> 9; q = S[o]; k = j & 511; x = k & 7; y = (k >> 3) & 7; z = k >> 6; var X = q.x * 8 + x, Y = q.y * 8 + y, Z = q.z * 8 + z;
+go(X - 1, Y, Z, o, x ? k - 1 : -1); go(X + 1, Y, Z, o, x < 7 ? k + 1 : -1); go(X, Y - 1, Z, o, y ? k - 8 : -1); go(X, Y + 1, Z, o, y < 7 ? k + 8 : -1); go(X, Y, Z - 1, o, z ? k - 64 : -1); go(X, Y, Z + 1, o, z < 7 ? k + 64 : -1); }
+if (held) some = true; else { D.push(C); if (!big || C.length > big.length) big = C; } }
+D.forEach(function (C) { if (C === big && !some) return; gone += C.length; C.forEach(function (j) { var q = S[j >> 9], k = j & 511; self.clear(q.x * 8 + (k & 7), q.y * 8 + ((k >> 3) & 7), q.z * 8 + (k >> 6)); }); }); return gone;
+};
+F.at = function (x, y, z) { // Rasterwert 0..255 an einer Stelle; -1 = unberührt, 256 = ganz weg
+var g = this.g, X = (x - g.ox) / this.c, Y = (y - g.oy) / this.c, Z = (z - g.oz) / this.c; if (X < 0 || Y < 0 || Z < 0 || X >= this.nx - 1 || Y >= this.ny - 1 || Z >= this.nz - 1) return -1; var a = X >> 3, b = Y >> 3, c = Z >> 3, p = this.pg[(c * this.by + b) * this.bx + a]; if (!p) return -1; if (p === FULL) return 256;
+X -= a * 8; Y -= b * 8; Z -= c * 8; var i = X | 0, j = Y | 0, k = Z | 0, u = X - i, v = Y - j, w = Z - k, o = (k * 9 + j) * 9 + i, e = this.S[p - 1].e; return ((e[o] * (1 - u) + e[o + 1] * u) * (1 - v) + (e[o + 9] * (1 - u) + e[o + 10] * u) * v) * (1 - w) + ((e[o + 81] * (1 - u) + e[o + 82] * u) * (1 - v) + (e[o + 90] * (1 - u) + e[o + 91] * u) * v) * w;
+};
+F.form = function (x, y, z) { var v = 1e9, P = this.T.prims, i; for (i = 0; i < P.length; i++) v = Math.min(v, G.sdPrim(P[i], x, y, z)); return G.clamp(128 + v / this.c * 50, 0, 255); };
+F.range = function (lo, hi) { // Bereich im Objektraum: 0 = unberührt, 1 = ganz weg, 2 = gemischt
+var g = this.g, k = this.c, a = [(lo[0] - g.ox) / k, (lo[1] - g.oy) / k, (lo[2] - g.oz) / k], b = [(hi[0] - g.ox) / k, (hi[1] - g.oy) / k, (hi[2] - g.oz) / k], N = [this.bx, this.by, this.bz], A = [], B = [], i, x, y, z, v, any = false, all = true, near = [], n = 0; for (i = 0; i < 3; i++) { A.push(G.clamp(Math.floor(a[i] / 8), 0, N[i] - 1)); B.push(G.clamp(Math.floor(b[i] / 8), 0, N[i] - 1)); }
+for (z = A[2]; z <= B[2]; z++) for (y = A[1]; y <= B[1]; y++) for (x = A[0]; x <= B[0]; x++) { v = this.pg[(z * N[1] + y) * N[0] + x]; if (!v) { all = false; continue; } any = true; if (v !== FULL) { all = false; near.push(this.S[v - 1]); } if (++n > 12) return 2; }
+if (!any) return 0; if (all) return 1; if (!near.length) return 2; any = n > near.length; all = !any && near.length === (B[0] - A[0] + 1) * (B[1] - A[1] + 1) * (B[2] - A[2] + 1);
+for (i = 0; i < near.length; i++) { var q = near[i], e = q.e, X0 = Math.max(0, Math.floor(a[0] - q.x * 8)), X1 = Math.min(8, Math.ceil(b[0] - q.x * 8)), Y0 = Math.max(0, Math.floor(a[1] - q.y * 8)), Y1 = Math.min(8, Math.ceil(b[1] - q.y * 8)), Z0 = Math.max(0, Math.floor(a[2] - q.z * 8)), Z1 = Math.min(8, Math.ceil(b[2] - q.z * 8)); for (z = Z0; z <= Z1; z++) for (y = Y0; y <= Y1; y++) for (x = X0; x <= X1; x++) { if (e[(z * 9 + y) * 9 + x] >= 128) any = true; else all = false; if (any && !all) return 2; } } return any ? 1 : 0;
+};
+F.verts = function (q) {
+var e = q.e, d = q.d, V = new Int16Array(512).fill(-1), P = [], N = [], g = this.g, k = this.c, x, y, z, i, j, o, m, near, n = 0; for (z = 0, i = 0; z < 8; z++) for (y = 0; y < 8; y++) for (x = 0; x < 8; x++, i++) {
+o = (z * 9 + y) * 9 + x; m = 0; near = 255; for (j = 0; j < 8; j++) { if (e[o + OFF[j]] >= 128) m |= 1 << j; if (d[o + OFF[j]] < near) near = d[o + OFF[j]]; } if (m === 0 || m === 255 || near > 175) continue;
+var px = 0, py = 0, pz = 0, c = 0; for (j = 0; j < 24; j += 2) { var a = EDG[j], b = EDG[j + 1]; if (((m >> a) & 1) === ((m >> b) & 1)) continue; var va = e[o + OFF[a]], t = (128 - va) / (e[o + OFF[b]] - va); px += (a & 1) + ((b & 1) - (a & 1)) * t; py += ((a >> 1) & 1) + (((b >> 1) & 1) - ((a >> 1) & 1)) * t; pz += (a >> 2) + ((b >> 2) - (a >> 2)) * t; c++; }
+var e0 = e[o], e1 = e[o + 1], e2 = e[o + 9], e3 = e[o + 10], e4 = e[o + 81], e5 = e[o + 82], e6 = e[o + 90], e7 = e[o + 91], gx = e1 + e3 + e5 + e7 - e0 - e2 - e4 - e6, gy = e2 + e3 + e6 + e7 - e0 - e1 - e4 - e5, gz = e4 + e5 + e6 + e7 - e0 - e1 - e2 - e3, L = 127 / (Math.sqrt(gx * gx + gy * gy + gz * gz) || 1);
+V[i] = n++; P.push(g.ox + (q.x * 8 + x + px / c) * k, g.oy + (q.y * 8 + y + py / c) * k, g.oz + (q.z * 8 + z + pz / c) * k); N.push(gx * L, gy * L, gz * L, 0); }
+q.v = { V: V, n: n, p: P, q: N };
+};
+F.cell = function (x, y, z) { if (x < 0 || y < 0 || z < 0 || x >= this.bx || y >= this.by || z >= this.bz) return null; var p = this.pg[(z * this.by + y) * this.bx + x]; return p && p !== FULL ? this.S[p - 1] : null; };
+F.quads = function (q) { // Vierecke als Paare (Nachbar 0..7, Ecke dort)
+var e = q.e, Q = [], self = this, NB = [q], x, y, z, o, s, j; for (j = 1; j < 8; j++) NB.push(this.cell(q.x - (j & 1), q.y - ((j >> 1) & 1), q.z - (j >> 2)));
+function v(a, b, c) { var k = 0; if (a < 0) { a = 7; k = 1; } if (b < 0) { b = 7; k |= 2; } if (c < 0) { c = 7; k |= 4; } var t = NB[k]; if (!t || !t.v) return -1; t = t.v.V[(c * 8 + b) * 8 + a]; return t < 0 ? -1 : k * 1024 + t; }
+function quad(a, b, c, d, f) { if (a < 0 || b < 0 || c < 0 || d < 0) return; if (f) Q.push(a, c, b, a, d, c); else Q.push(a, b, c, a, c, d); }
+for (z = 0; z < 8; z++) for (y = 0; y < 8; y++) for (x = 0; x < 8; x++) { o = (z * 9 + y) * 9 + x; s = e[o] >= 128;
+if (s !== (e[o + 1] >= 128)) quad(v(x, y - 1, z - 1), v(x, y, z - 1), v(x, y, z), v(x, y - 1, z), s); if (s !== (e[o + 9] >= 128)) quad(v(x - 1, y, z - 1), v(x - 1, y, z), v(x, y, z), v(x, y, z - 1), s); if (s !== (e[o + 81] >= 128)) quad(v(x - 1, y - 1, z), v(x, y - 1, z), v(x, y, z), v(x - 1, y, z), s); }
+q.q = Q;
+};
+F.build = function () {
+var k, q, x, y, z, i, j, again = {}, L = [], n = 0, m = 0, B = []; for (k in this.geo) { k = +k; x = k % this.bx; y = Math.floor(k / this.bx) % this.by; z = Math.floor(k / (this.bx * this.by)); q = this.cell(x, y, z); if (q) this.verts(q); for (j = 0; j < 8; j++) { q = this.cell(x + (j & 1), y + ((j >> 1) & 1), z + (j >> 2)); if (q) again[q.id] = q; } } this.geo = {};
+for (k in again) { if (!again[k].v) this.verts(again[k]); } for (k in again) this.quads(again[k]);
+for (i = 0; i < this.S.length; i++) if ((q = this.S[i]) && q.v && n + q.v.n < 65000) { B[i] = n; n += q.v.n; L.push(q); } else B[i] = -1; for (i = 0; i < L.length; i++) m += L[i].q.length;
+var P = new Float32Array(n * 3), N = new Int8Array(n * 4), I = new Uint16Array(m), o = 0, a, b, c, t, W = [0, 0, 0, 0, 0, 0, 0, 0]; for (i = 0; i < L.length; i++) { q = L[i]; b = B[q.id]; P.set(q.v.p, b * 3); N.set(q.v.q, b * 4); W[0] = b; for (j = 1; j < 8; j++) { c = this.cell(q.x - (j & 1), q.y - ((j >> 1) & 1), q.z - (j >> 2)); W[j] = c ? B[c.id] : -1; }
+for (j = 0, a = q.q; j < a.length; j += 3) { for (t = 0; t < 3; t++) if (W[a[j + t] >> 10] < 0) break; if (t < 3) continue; for (t = 0; t < 3; t++) I[o++] = W[a[j + t] >> 10] + (a[j + t] & 1023); } }
+return { pos: P, nor: N, idx: I.subarray(0, o) };
+};
+function span(T, k) { var a = T.size * 0.3; return [T.mn[k] - a, (T.mx[k] - T.mn[k] + 2 * a) / 8191]; }
+function snap(T, c, r) { var o = [0, 0, 0, 0], k, s; for (k = 0; k < 3; k++) { s = span(T, k); o[k] = G.clamp(Math.round((c[k] - s[0]) / s[1]), 0, 8191); } o[3] = G.clamp(Math.round((Math.log(r / T.size) / Math.LN2 + 12) * 36), 0, 511); return o; }
+function real(T, q) { var o = [0, 0, 0, 0], k, s; for (k = 0; k < 3; k++) { s = span(T, k); o[k] = s[0] + q[k] * s[1]; } o[3] = T.size * Math.pow(2, q[3] / 36 - 12); return o; }
+P.list2 = function () { var o = [], L = this.list, i, a; for (i = 0; i < L.length; i++) { a = L[i].q; o.push(a[0] & 255, a[0] >> 8 | (a[1] & 7) << 5, (a[1] >> 3) & 255, a[1] >> 11 | (a[2] & 63) << 2, (a[2] >> 6) & 127 | (a[3] & 1) << 7, a[3] >> 1); } return o; };
+P.setList = function (o) { var i, a; this.list = []; for (i = 0; i + 5 < o.length; i += 6) { a = [o[i] | (o[i + 1] & 31) << 8, o[i + 1] >> 5 | o[i + 2] << 3 | (o[i + 3] & 3) << 11, o[i + 3] >> 2 | (o[i + 4] & 127) << 6, o[i + 4] >> 7 | o[i + 5] << 1]; this.list.push({ q: a, s: real(this.prop.T, a) }); } };
+P.cells = function (lo, hi) { // grobes Raster in diesem Bereich (Zellen) neu bestimmen, Nachbarn mindestens einmal (B.mt: 1 = hier ist Kuchen, auch wenn der Zellpunkt daneben liegt, 2 = nur Luft)
+var g = this.g, C = this.f.cells(), x, y, z; for (z = Math.max(0, lo[2] - 1); z <= Math.min(g.nz - 1, hi[2] + 1); z++) for (y = Math.max(0, lo[1] - 1); y <= Math.min(g.ny - 1, hi[1] + 1); y++) for (x = Math.max(0, lo[0] - 1); x <= Math.min(g.nx - 1, hi[0] + 1); x++) if (x >= lo[0] && y >= lo[1] && z >= lo[2] && x <= hi[0] && y <= hi[1] && z <= hi[2] || !C[(z * g.ny + y) * g.nx + x]) this.f.cell2(this, x, y, z);
+};
+P.sure = function () { // nur noch wenig übrig: auch Randzellen genau prüfen, damit nicht bloße Luft als Rest zählt
+if (!this.f || this.left > 60) return; var g = this.g, i = 0, x, y, z; for (z = 0; z < g.nz; z++) for (y = 0; y < g.ny; y++) for (x = 0; x < g.nx; x++, i++) if (!this.mt[i] && g.d[i] < 172 && this.e[i] < 128) this.f.cell2(this, x, y, z);
+};
+P.cellsAll = function () {
+var g = this.g, f = this.f, N = this.e.length, i, x, y, z, a, b, c, t = 8 / f.m, n = 0, k, M = new Uint8Array(N); this.lk = new Uint8Array(N); this.mt = new Uint8Array(N); this.wk = new Uint8Array(N).fill(255); if (this.e0) this.e.set(this.e0); else this.e.fill(0); this.left = 0;
+for (z = 0, i = 0; z < f.bz; z++) for (y = 0; y < f.by; y++) for (x = 0; x < f.bx; x++, i++) { k = f.pg[i]; k = !k ? 4 : k === FULL ? 1 : 2; for (c = Math.floor(z * t); c <= Math.min(g.nz - 1, Math.ceil((z + 1) * t)); c++) for (b = Math.floor(y * t); b <= Math.min(g.ny - 1, Math.ceil((y + 1) * t)); b++) for (a = Math.floor(x * t); a <= Math.min(g.nx - 1, Math.ceil((x + 1) * t)); a++) M[(c * g.ny + b) * g.nx + a] |= k; }
+for (z = 0, i = 0; z < g.nz; z++) for (y = 0; y < g.ny; y++) for (x = 0; x < g.nx; x++, i++) if (M[i] === 1) { this.e[i] = 255; this.lk[i] = 63; } else if (M[i] & 3) f.cell2(this, x, y, z); for (i = 0; i < N; i++) if (g.d[i] < 128 && this.e[i] < 128) n++; this.left = n;
+};
+P.setFine = function (m) { // feines Raster aus Maske und Liste aufbauen; zu groß geworden? Dann halb so fein
+var f, i, ok; for (; m > 1; m >>= 1) { f = new Fine(this, m); ok = !this.e0 || f.mask(this.e0); f.n0 = 1; for (i = 0; ok && i < this.list.length; i++) { f.stamp(this.list[i].s, this.list[i].s[3]); if (f.n > CAP() * 1.15) ok = false; } if (ok) break; }
+if (m > 1) { this.f = f; f.sweep(); this.clean = true; this.cellsAll(); } else { if (this.f && this.lk) for (i = 0; i < this.e.length; i++) this.e[i] = G.halfE(this.e[i]); for (i = 0, this.left = 0; i < this.e.length; i++) if (this.g.d[i] < 128 && this.e[i] < 128) this.left++; this.f = null; this.lk = this.mt = null; this.e0 = null; this.list = []; this.lo = [0, 0, 0]; this.hi = [this.g.nx, this.g.ny, this.g.nz]; } this.dirty = this.meshDirty = true; this.z = null;
+};
+P.fineFor = function (r) { var m = 2; while (m < 8 && this.g.c / m > r / 1.8) m *= 2; return m; };
+P.near = function (f, s) { // nach einem Happen: lose Krümel weg, dann die Zellen ringsum
+var g = this.g, o = [g.ox, g.oy, g.oz], N = [f.nx, f.ny, f.nz], lo = [], hi = [], a = [], b = [], k; for (k = 0; k < 3; k++) { var x = (s[k] - o[k]) / f.c, R = s[3] / f.c + 5; lo.push(G.clamp(Math.floor(x - R), 0, N[k] - 1)); hi.push(G.clamp(Math.ceil(x + R), 0, N[k] - 1)); a.push(Math.ceil((s[k] - s[3] - o[k]) / g.c - 0.6)); b.push(Math.floor((s[k] + s[3] - o[k]) / g.c + 0.6)); }
+if (f.loose(lo, hi, f.crumb())) for (k = 0; k < 3; k++) { a[k] = Math.min(a[k], Math.ceil(lo[k] / f.m - 0.6)); b[k] = Math.max(b[k], Math.floor(hi[k] / f.m + 0.6)); } this.cells(a, b);
+};
+P.tidy = function () { if (!this.f || this.clean) return; this.clean = true; if (this.f.sweep()) { this.cellsAll(); this.dirty = this.meshDirty = true; } }; // in einer Esspause: auch größere lose Krümel weg
+P.biteF = function (c, r) {
+var f = this.f, T = this.prop.T, q, s, i, L = this.list, n, d; q = snap(T, c, Math.max(r, f.c * 1.3)); s = real(T, q); for (i = L.length - 1; i >= 0; i--) { d = L[i].s; if (Math.sqrt((d[0] - s[0]) * (d[0] - s[0]) + (d[1] - s[1]) * (d[1] - s[1]) + (d[2] - s[2]) * (d[2] - s[2])) + d[3] <= s[3]) L.splice(i, 1); } // ganz verschluckte Happen vergessen
+L.push({ q: q, s: s }); n = f.stamp(s, s[3]); this.hit = f.hit; this.near(f, s); this.clean = false; this.dirty = this.meshDirty = true; this.z = null; if (f.n > CAP() * 1.15 || L.length > 1400) this.setFine(f.m >> 1); return n / (this.g.solid * f.m * f.m * f.m);
+};
+P.cut = function (i) { this.e[i] = 255; if (this.f) { if (!this.e0) this.e0 = new Uint8Array(this.e.length); this.e0[i] = 255; } };
+P.crumble = function (L) { // einzelne Zellen (Nummern) fallen als Krümel weg
+var g = this.g, lo = [1e9, 1e9, 1e9], hi = [-1, -1, -1], i, k, v; if (!L.length) return; for (i = 0; i < L.length; i++) { this.cut(L[i]); v = [L[i] % g.nx, ((L[i] / g.nx) | 0) % g.ny, (L[i] / (g.nx * g.ny)) | 0]; for (k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], v[k]); hi[k] = Math.max(hi[k], v[k]); } }
+if (this.f) { this.f.mask(this.e0, lo, hi); for (k = 0; k < 3; k++) { lo[k]--; hi[k]++; } this.cells(lo, hi); } this.dirty = this.meshDirty = true; this.z = null;
+};
+P.refit = function () {
+if (!this.f) return; var g = this.g, e = this.e, M = this.e0, nx = g.nx, ny = g.ny, nz = g.nz, sl = nx * ny, x, y, z, a, b, c, i, j, own, oth, W = []; if (M) { // gegessene Zellen gehören zu dem Teil, das daneben noch steht
+for (z = 0, i = 0; z < nz; z++) for (y = 0; y < ny; y++) for (x = 0; x < nx; x++, i++) { if (e[i] < 128 || M[i] >= 128) continue; own = oth = false; for (c = Math.max(0, z - 1); c <= Math.min(nz - 1, z + 1) && !own; c++) for (b = Math.max(0, y - 1); b <= Math.min(ny - 1, y + 1) && !own; b++) for (a = Math.max(0, x - 1); a <= Math.min(nx - 1, x + 1); a++) { j = c * sl + b * nx + a; if (e[j] < 128) { own = true; break; } if (M[j] >= 128) oth = true; } if (!own && oth) W.push(i); } for (i = 0; i < W.length; i++) M[W[i]] = 255; }
+if (M) this.f.mask(M); if (this.f.n > CAP() * 1.15) { this.setFine(this.f.m >> 1); return; } this.f.sweep(); this.clean = true; this.cellsAll(); this.dirty = this.meshDirty = true; this.z = null;
+};
+P.gone = function (x, y, z) { var v; if (this.f) { v = this.f.at(x, y, z); return v < 0 ? null : v > 255 ? 2.4 * this.f.c : (v - 128) / 50 * this.f.c; } v = tri(this.e, this.g, x, y, z); return v === null ? null : (v - 128) / 50 * this.g.c; };
 G.Bitten = Bitten;
 })();
 ;
@@ -2036,7 +2228,7 @@ w.scatter(['bush', 'bush', 'rock'], 46, [M.grass], { r: 0.8, s: [0.7, 1.1] });
 w.scatter(['daisy', 'tulips', 'roses', 'mushroom'], 130, [M.grass], { r: 0.3 });
 w.scatter('grass', 330, [M.grass], { r: 0.1, s: [0.8, 1.5] });
 w.bury('blackforest', 26, -34.5, 0.5); w.bury('donauwelle', -22, -31, 1.6); w.bury('opera', 16, 0, 2.4); w.bury('sprinklegold', 30.7, 19, 2.2);
-w.start = [-1.9, 0, 1.0]; w.startYaw = 2.18;
+w.start = [-1.6, 0, 0.05]; w.startYaw = 2.22; // direkt vor dem Rücklicht des roten Autos: Der erste Klick trifft gleich etwas Gutes
 }
 function village(w, P, r) {
 var M = MAT, H = P.half, st = P.o.st, V = 3.5, i, k, polar = st === 'polar', desert = st === 'oasis', dry = st === 'dry', jungle = st === 'jungle', nordic = st === 'nordic';
@@ -2238,14 +2430,18 @@ var P = Game.prototype;
 P.emit = function (t, d) { this.events.push({ t: t, d: d }); };
 P.enter = function (world) {
 var w = this.world = world, g = w.planet, pl = this.pl, self = this, sv = this.saved, u = w.startDir, k; this.adopt(); this.bitten = []; this.falling = []; this.grow(); pl.eye = this.eyeT; this.saved = null;
-pl.up = u.slice(); var r = g.rad(u[0], u[1], u[2]); pl.p = u.map(function (v) { return v * r; }); var s = Math.sin(w.startYaw), c = Math.cos(w.startYaw); pl.fw = G.norm([w.startX[0] * s + w.startZ[0] * c, w.startX[1] * s + w.startZ[1] * c, w.startX[2] * s + w.startZ[2] * c]); pl.pitch = -0.22;
+pl.up = u.slice(); var r = g.rad(u[0], u[1], u[2]); pl.p = u.map(function (v) { return v * r; }); var s = Math.sin(w.startYaw), c = Math.cos(w.startYaw); pl.fw = G.norm([w.startX[0] * s + w.startZ[0] * c, w.startX[1] * s + w.startZ[1] * c, w.startX[2] * s + w.startZ[2] * c]); pl.pitch = -0.44;
 if (sv) {
 g.load(sv.g); var e = sv.e || ''; for (k = 0; k < w.props.length; k++) if ((parseInt(e.charAt(k >> 2) || '0', 16) >> (k & 3)) & 1) w.props[k].st = 2; if (sv.o) this.loadProps(sv.o);
-if (sv.p) { pl.p = sv.p.slice(0, 3); pl.up = G.norm(pl.p); pl.fw = sv.p.slice(3, 6); pl.fly = !!sv.p[6]; } w.props.forEach(function (p) { if (p.st === 0 && !p.fixed && !p.moved) { var h = g.h * 0.4; if (g.dens(p.p[0] - p.up[0] * h, p.p[1] - p.up[1] * h, p.p[2] - p.up[2] * h) < 0) self.settle(p, true); } });
+if (sv.p) { pl.p = sv.p.slice(0, 3); pl.up = G.norm(pl.p); pl.fw = sv.p.slice(3, 6); pl.fly = !!sv.p[6]; } w.props.forEach(function (p) { if (p.st === 0 && !p.fixed && !p.moved) { var h = Math.max(0.075, g.h * 0.4); if (g.dens(p.p[0] - p.up[0] * h, p.p[1] - p.up[1] * h, p.p[2] - p.up[2] * h) < 0) self.settle(p, true); } });
 }
-this.fitGrid(); this.refreshNear(); this.nearT = 0; if (sv) { this.wakeBest(); this.rewake(); this.untangle(); } this.pointsSeen = this.points(); this.toolsSeen = this.toolCount(); this.tierSeen = this.tier; this.mile = Math.floor(g.fraction() / G.MILE.step + 1e-6); this.orient(1);
+this.fitGrid(!!sv); this.refreshNear(); this.nearT = 0; if (sv) { this.wakeBest(); this.rewake(); this.untangle(); } this.pointsSeen = this.points(); this.toolsSeen = this.toolCount(); this.tierSeen = this.tier; this.mile = Math.floor(g.fraction() / G.MILE.step + 1e-6); this.orient(1);
 };
-P.fitGrid = function () { var g = this.world.planet, k = G.gridK || 4.8, n = 0; while (this.pl.eye > k * Math.pow(2, g.L) && g.L < 6) { g.coarsen(); n++; } if (n) this.emit('regrid'); return n; };
+P.fitGrid = function (load) {
+var g = this.world.planet, e = this.pl.eye, k = G.gridK || 4.8, n = 0, F = g.FINE, r = G.BITE.radius * e * G.biteAt(this.P), w = Math.min(1, this.P / 2.5), q = G.weak ? 3.6 - 1.3 * w : 4.5 - 1.5 * w; // am Anfang feine Löcher, ab der Mitte zählt das Tempo
+if (load) while (g.L > 0 && g.B.size < 350 && !(e > k * Math.pow(2, g.L - 1 - F) && r > q * g.h / 2)) { g.refine(); n++; }
+while (e > k * Math.pow(2, g.L - F) && r > q * g.h && g.L < 6 + F) { g.coarsen(); n++; } g.Lb = Math.max(g.L, F + Math.max(0, Math.ceil(Math.log(e / k) / Math.LN2 - 1e-9))); if (n) this.emit('regrid'); return n;
+};
 P.grow = function () { this.P = G.progAt(this.total); this.tier = Math.min(4, Math.floor(this.P)); this.eyeT = G.eyeAt(this.P); };
 P.p = function () { return this.P - this.tier; };
 P.points = function () { return G.pointsEarned(this.tier, this.p()); };
@@ -2262,7 +2458,7 @@ P.foundCount = function () { return Object.keys(this.found).length; };
 P.eaten = function () { return this.world.planet.fraction(); };
 P.stats = function () {
 var e = this.pl.eye, t = G.TOOLS[this.tool], B = G.BITE, b = e * G.biteAt(this.P);
-return { r: Math.min(B.maxRadius * b, B.radius * b * this.mul(0) * t.w), d: Math.min(0.95 * b, B.depth * b * this.mul(1) * t.d), cycle: B.cycle / (this.mul(2) * t.s * (this.rush > 0 ? G.CHERRY.speed : 1)), reach: B.reach * e, tool: t };
+return { r: Math.min(B.maxRadius * b, B.radius * b * this.mul(0) * t.w), d: Math.min(0.95 * b, B.depth * b * this.mul(1) * t.d), cycle: B.cycle / (this.mul(2) * t.s * (this.rush > 0 ? G.CHERRY.speed : 1)), reach: (B.near + (B.reach - B.near) * Math.min(1, this.P / 1.5)) * e, tool: t };
 };
 P.toLocal = function (pr, c) { var x = (c[0] - pr.p[0]) / pr.s, y = (c[1] - pr.p[1]) / pr.s, z = (c[2] - pr.p[2]) / pr.s, R = pr.R; return [R[0] * x + R[3] * y + R[6] * z, R[1] * x + R[4] * y + R[7] * z, R[2] * x + R[5] * y + R[8] * z]; };
 P.gap = function (p, max) { var s = 0, l = p.size * 0.06 + 0.05, u = p.up, q = [p.p[0] + u[0] * (s + l), p.p[1] + u[1] * (s + l), p.p[2] + u[2] * (s + l)]; return this.world.planet.drop(q, u, max + l) - l; }; // Luft unter dem Objekt
@@ -2290,10 +2486,10 @@ P.rayProp = function (pr, o, d, max) {
 var br = pr.size * 1.75, ox = pr.cen[0] - o[0], oy = pr.cen[1] - o[1], oz = pr.cen[2] - o[2], b = ox * d[0] + oy * d[1] + oz * d[2], c = ox * ox + oy * oy + oz * oz - br * br;
 if (c > 0 && b < 0) return -1; var disc = b * b - c; if (disc < 0) return -1;
 disc = Math.sqrt(disc); var t = Math.max(0, b - disc), t1 = Math.min(max, b + disc); if (t > t1) return -1; if (pr.bz) G.thaw(pr);
-var L = this.toLocal(pr, [o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t]), D = this.toLocal(pr, [pr.p[0] + d[0], pr.p[1] + d[1], pr.p[2] + d[2]]), dl = [D[0] * pr.s, D[1] * pr.s, D[2] * pr.s], prims = pr.T.prims, s = 0, e = (t1 - t) / pr.s, B = pr.bit, min = Math.max(0.01, pr.T.size * 0.006);
-for (var i = 0; i < 48 && s < e; i++) {
+var L = this.toLocal(pr, [o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t]), D = this.toLocal(pr, [pr.p[0] + d[0], pr.p[1] + d[1], pr.p[2] + d[2]]), dl = [D[0] * pr.s, D[1] * pr.s, D[2] * pr.s], prims = pr.T.prims, s = 0, e = (t1 - t) / pr.s, B = pr.bit, min = Math.max(0.004, Math.min(pr.T.size * 0.006, G.BITE.radius * G.biteAt(this.P) * this.pl.eye / pr.s * 0.15)), I = B && B.f ? 140 : 64;
+for (var i = 0; i < I && s < e; i++) {
 var x = L[0] + dl[0] * s, y = L[1] + dl[1] * s, z = L[2] + dl[2] * s, v = G.sdPrims(prims, x, y, z);
-if (B) { var q = G.gridSample(B.e, B.g, x, y, z); if (q !== null) v = Math.max(v, (q - 128) / 50 * B.g.c); }
+if (B) { var q = B.gone(x, y, z); if (q !== null) v = Math.max(v, q); }
 if (v < min) return t + s * pr.s;
 s += Math.max(v * 0.9, min);
 }
@@ -2389,7 +2585,7 @@ if (pl.ground) { if (!hitG || gh < -e * 0.3) { pl.ground = false; pl.vv = 0; thi
 else if (hitG && gh >= 0 && pl.vv <= 0) { pl.ground = true; if (pl.vv < -e * 3) this.emit('land'); pl.vv = 0; for (k = 0; k < 3; k++) pl.p[k] += u[k] * Math.min(gh, e * 0.2); }
 }
 for (i = 0; i < 2; i++) {
-var C = [pl.p[0] + u[0] * hip, pl.p[1] + u[1] * hip, pl.p[2] + u[2] * hip], den = g.dens(C[0], C[1], C[2]); if (den <= -rb || !g.solidNear(C, rb + g.h * 0.5) || !g.normal(C[0], C[1], C[2], n)) break; var up = G.dot(n, u), push = Math.min(den + rb, e * 0.12); if (pl.ground && up > 0) for (k = 0; k < 3; k++) n[k] -= u[k] * up * 0.8;
+var C = [pl.p[0] + u[0] * hip, pl.p[1] + u[1] * hip, pl.p[2] + u[2] * hip], den = g.wall(C, rb, n); if (!den) break; var up = G.dot(n, u), push = Math.min(den, e * 0.12); if (pl.ground && up > 0) for (k = 0; k < 3; k++) n[k] -= u[k] * up * 0.8;
 for (k = 0; k < 3; k++) pl.p[k] += n[k] * push; if (up < -0.5 && pl.vv > 0) pl.vv = 0; if (pl.fly) { var fd = G.dot(pl.fv, n); if (fd < 0) for (k = 0; k < 3; k++) pl.fv[k] -= n[k] * fd; }
 }
 var tu = g.ray([pl.p[0] + u[0] * hip, pl.p[1] + u[1] * hip, pl.p[2] + u[2] * hip], u, e * 0.8), cam = tu < 0 ? 1 : G.clamp((hip + tu) / e - 0.14, 0.3, 1); pl.cam = G.damp(pl.cam, cam, cam < pl.cam ? 18 : 5, dt); if (tu >= 0 && tu < e * 0.12 && pl.vv > 0) pl.vv = 0;
@@ -2426,9 +2622,9 @@ P.unstuck = function () { if (!this.goTo(G.norm(this.pl.p)) && this.lump) { var 
 P.serialize = function () {
 var w = this.world, e = '', v = 0, i, n0 = w.n0, r3 = function (x) { return Math.round(x * 1000) / 1000; }, pl = this.pl; for (i = 0; i < n0; i++) { if (w.props[i].st === 2) v |= 1 << (i & 3); if ((i & 3) === 3 || i === n0 - 1) { e += v.toString(16); v = 0; } } e = e.replace(/0+$/, '');
 var G1 = w.planet.save();
-return { v: 3, total: this.total, ranks: this.ranks, tool: this.tool, found: this.found, time: Math.round(this.time), bites: this.bites, bakes: this.bakes, best: this.best || 0, done: this.done, w: { g: G1, e: e, o: this.saveProps(Math.max(6e4, 94e4 - G1.m.length - G1.e.length)), p: pl.p.concat(pl.fw).map(r3).concat([pl.fly ? 1 : 0]) } };
+return { v: 4, total: this.total, ranks: this.ranks, tool: this.tool, found: this.found, time: Math.round(this.time), bites: this.bites, bakes: this.bakes, best: this.best || 0, done: this.done, w: { g: G1, e: e, o: this.saveProps(Math.max(6e4, 94e4 - G1.m.length - G1.e.length)), p: pl.p.concat(pl.fw).map(r3).concat([pl.fly ? 1 : 0]) } };
 };
-P.restore = function (d) { if (!d || (d.v !== 2 && d.v !== 3)) return false; if (d.v === 2 && d.w) d.w.e = ''; /* alte Spielstände: andere Objektliste, die Erde selbst bleibt */ this.total = d.total; this.ranks = d.ranks; this.tool = d.tool; this.found = d.found; this.time = d.time; this.bites = d.bites; this.bakes = d.bakes || 0; this.best = d.best || 0; this.done = !!d.done; this.saved = d.w; this.grow(); return true; };
+P.restore = function (d) { if (!d || !(d.v >= 2 && d.v <= 4)) return false; if (d.v === 2 && d.w) d.w.e = ''; /* alte Spielstände: andere Objektliste, die Erde selbst bleibt */ this.total = d.v < 4 ? G.fromV3(d.total) : d.total; /* gleich groß bleiben */ this.ranks = d.ranks; this.tool = d.tool; this.found = d.found; this.time = d.time; this.bites = d.bites; this.bakes = d.bakes || 0; this.best = d.best || 0; this.done = !!d.done; this.saved = d.w; this.grow(); return true; };
 P.rebake = function () { var n = new Game(); n.found = this.found; n.bakes = this.bakes + 1; n.best = Math.min(this.best || 1e9, Math.round(this.time)); n.time = 0; n.bites = 0; return n; };
 G.Game = Game;
 })();
@@ -2453,13 +2649,13 @@ function upLocal(p) { return mtv(p.R, G.norm(p.p)); }
 function layers(T) { // Fläche, Gewicht darüber und Überhang je Schicht im unberührten Zustand
 if (T.lay) return T.lay; var g = T.grid; return (T.lay = profile(g, null, null, 0));
 }
-function profile(g, e, lab, l) {
+function profile(g, e, lab, l, wk) { // wk: angeknabberte Zellen tragen nur noch mit dem, was an der dünnsten Stelle übrig ist
 var ny = g.ny, nx = g.nx, A = new Float64Array(ny), X = new Float64Array(ny), Z = new Float64Array(ny), M = new Float64Array(ny), CX = new Float64Array(ny), CZ = new Float64Array(ny), D = new Float64Array(ny), i = 0, x, y, z, w, d = g.d;
-for (z = 0; z < g.nz; z++) for (y = 0; y < ny; y++) for (x = 0; x < nx; x++, i++) { if (d[i] >= TH || (e && (e[i] >= 128 || lab[i] !== l))) continue; w = d[i] < 128 ? 1 : 0.12; A[y] += w; X[y] += w * x; Z[y] += w * z; }
+for (z = 0; z < g.nz; z++) for (y = 0; y < ny; y++) for (x = 0; x < nx; x++, i++) { if (d[i] >= TH || (e && (e[i] >= 128 || lab[i] !== l))) continue; w = d[i] < 128 ? 1 : 0.12; if (wk) w *= wk[i] / 255; A[y] += w; X[y] += w * x; Z[y] += w * z; }
 var m = 0, sx = 0, sz = 0; for (y = ny - 1; y >= 0; y--) { M[y] = m; CX[y] = m ? sx / m : 0; CZ[y] = m ? sz / m : 0; m += A[y]; sx += X[y]; sz += Z[y]; if (A[y]) { X[y] /= A[y]; Z[y] /= A[y]; } }
 var U = new Float64Array(ny), V = new Float64Array(ny), E = new Float64Array(ny).fill(-1e9); for (y = 0; y < ny; y++) { U[y] = CX[y] - X[y]; V[y] = CZ[y] - Z[y]; D[y] = sqrt(U[y] * U[y] + V[y] * V[y]); if (D[y] > 1e-6) { U[y] /= D[y]; V[y] /= D[y]; } }
 for (i = 0, z = 0; z < g.nz; z++) for (y = 0; y < ny; y++) for (x = 0; x < nx; x++, i++) { if (d[i] >= TH || (e && (e[i] >= 128 || lab[i] !== l))) continue; w = (x - X[y]) * U[y] + (z - Z[y]) * V[y]; if (w > E[y]) E[y] = w; }
-return { A: A, M: M, X: X, Z: Z, D: D, E: E, U: U, V: V, m: m };
+return { A: A, M: M, X: X, Z: Z, D: D, E: E, U: U, V: V, m: m, CX: CX, CZ: CZ };
 }
 function hull(T) { // Eckpunkte der Außenform
 if (T.hull) return T.hull; var v = G.farMesh(T).pos; return (T.hull = extremes(v.length / 3, function (i, o) { o[0] = v[i * 3]; o[1] = v[i * 3 + 1]; o[2] = v[i * 3 + 2]; }));
@@ -2483,29 +2679,30 @@ B.foot = C; B.footOk = true; return C;
 };
 P.leans = function (p, w, eps) { for (var i = 0; i < p.on.length; i++) if (p.on[i].st !== 2 && obst(p.on[i], w) > -eps) return true; return false; };
 P.check = function (p) { // true, wenn sich etwas gelöst hat
-var B = p.bit; if (!B || p.fall || p.fixed || p.st === 2) return false; if (p.buried && !p.T.o.cake) return false;
-var g = B.g, d = g.d, e = B.e, N = g.nx * g.ny * g.nz, nx = g.nx, sl = nx * g.ny, i, j, n = 0, x, y, z, foot = B.footOk ? B.foot : this.footing(p), self = this;
+var B = p.bit; if (!B || p.fall || p.fixed || p.st === 2) return false; if (p.buried && !p.T.o.cake) return false; B.sure();
+var g = B.g, d = g.d, e = B.e, K = B.lk, Q = B.mt, N = g.nx * g.ny * g.nz, nx = g.nx, sl = nx * g.ny, i, j, n = 0, x, y, z, foot = B.footOk ? B.foot : this.footing(p), self = this;
 room(N); var comp = [];
 function flood(l) { var c = 0, w = 0, sx = 0, sy = 0, sz = 0; while (n) { var i = STK[--n]; c++; if (d[i] < 128) w++; x = i % nx; y = ((i / nx) | 0) % g.ny; z = (i / sl) | 0; sx += x; sy += y; sz += z;
-if (x > 0 && !LAB[j = i - 1] && d[j] < TH && e[j] < 128) { LAB[j] = l; STK[n++] = j; } if (x < nx - 1 && !LAB[j = i + 1] && d[j] < TH && e[j] < 128) { LAB[j] = l; STK[n++] = j; } if (y > 0 && !LAB[j = i - nx] && d[j] < TH && e[j] < 128) { LAB[j] = l; STK[n++] = j; }
-if (y < g.ny - 1 && !LAB[j = i + nx] && d[j] < TH && e[j] < 128) { LAB[j] = l; STK[n++] = j; } if (z > 0 && !LAB[j = i - sl] && d[j] < TH && e[j] < 128) { LAB[j] = l; STK[n++] = j; } if (z < g.nz - 1 && !LAB[j = i + sl] && d[j] < TH && e[j] < 128) { LAB[j] = l; STK[n++] = j; } } return { l: l, c: c, w: w, x: sx / c, y: sy / c, z: sz / c }; }
+if (x > 0 && !LAB[j = i - 1] && (Q && Q[j] ? Q[j] === 1 : d[j] < TH) && e[j] < 128 && !(K && (K[i] & 1 || K[j] & 2))) { LAB[j] = l; STK[n++] = j; } if (x < nx - 1 && !LAB[j = i + 1] && (Q && Q[j] ? Q[j] === 1 : d[j] < TH) && e[j] < 128 && !(K && (K[i] & 2 || K[j] & 1))) { LAB[j] = l; STK[n++] = j; } if (y > 0 && !LAB[j = i - nx] && (Q && Q[j] ? Q[j] === 1 : d[j] < TH) && e[j] < 128 && !(K && (K[i] & 4 || K[j] & 8))) { LAB[j] = l; STK[n++] = j; }
+if (y < g.ny - 1 && !LAB[j = i + nx] && (Q && Q[j] ? Q[j] === 1 : d[j] < TH) && e[j] < 128 && !(K && (K[i] & 8 || K[j] & 4))) { LAB[j] = l; STK[n++] = j; } if (z > 0 && !LAB[j = i - sl] && (Q && Q[j] ? Q[j] === 1 : d[j] < TH) && e[j] < 128 && !(K && (K[i] & 16 || K[j] & 32))) { LAB[j] = l; STK[n++] = j; } if (z < g.nz - 1 && !LAB[j = i + sl] && (Q && Q[j] ? Q[j] === 1 : d[j] < TH) && e[j] < 128 && !(K && (K[i] & 32 || K[j] & 16))) { LAB[j] = l; STK[n++] = j; } } return { l: l, c: c, w: w, x: sx / c, y: sy / c, z: sz / c }; }
 for (i = 0; i < foot.length; i++) { j = foot[i]; if (e[j] < 128 && !LAB[j]) { LAB[j] = 1; STK[n++] = j; } } var held = n ? flood(1) : null, l = 2;
-for (i = 0; i < N && l < 250; i++) if (d[i] < TH && e[i] < 128 && !LAB[i]) { LAB[i] = l; STK[n++] = i; comp.push(flood(l++)); }
+for (i = 0; i < N && l < 250; i++) if ((Q && Q[i] ? Q[i] === 1 : d[i] < TH) && e[i] < 128 && !LAB[i]) { LAB[i] = l; STK[n++] = i; comp.push(flood(l++)); }
 comp.sort(function (a, b) { return b.w - a.w || b.c - a.c; }); var bs = this.stats(), br = (2 * bs.r + bs.d) / 3 / p.s / g.c, tiny = max(5, min(g.solid * 0.007, br * br * br * 1.2)), big = comp.filter(function (c) { return c.w >= tiny; }), rest = comp.filter(function (c) { return c.w < tiny; });
-var self1 = !held || held.w < tiny, main = self1 ? big.shift() : held; if (self1 && held) rest.push(held); if (!main) return false; if (big.length > 3) rest = rest.concat(big.splice(3));
+var self1 = !held || held.w < tiny, main = self1 ? big.shift() : held; if (self1 && held) rest.push(held); if (!main) { if (held || rest.length) return false; p.st = 2; this.emit('crumbs', { p: p.cen, f: p.fl, n: 8 }); return true; } if (big.length > 3) rest = rest.concat(big.splice(3));
 if (!big.length && !rest.length) { if (self1) { this.wake(p, { spin: this.lost(p, main) }); return true; } return this.statics(p); }
 spread(B, N); // jede Zelle gehört ab jetzt zu genau einem Teil
-if (rest.length) { var dead = {}, c = [0, 0, 0]; rest.forEach(function (r) { dead[r.l] = 1; }); for (i = 0; i < N; i++) if (e[i] < 128 && dead[LAB[i]]) e[i] = 255; rest.slice(0, 3).forEach(function (r) { c = toWorld(p, [g.ox + r.x * g.c, g.oy + r.y * g.c, g.oz + r.z * g.c]); self.emit('crumbs', { p: c, f: p.fl, n: r.c }); }); }
-var ch = big.map(function (c) { return self.chunk(p, c.l); }); if (ch.length) for (i = 0; i < N; i++) if (e[i] < 128 && LAB[i] !== main.l) e[i] = 255;
-recount(p); var sp = ch.length ? this.lost(p, null) : null; ch.forEach(function (q) { self.wake(q, { spin: sp, par: p }); }); if (self1) { this.wake(p, { spin: sp }); return true; } if (!ch.length) return this.statics(p); return true;
+if (rest.length) { var dead = {}, c = [0, 0, 0]; rest.forEach(function (r) { dead[r.l] = 1; }); var dl = []; for (i = 0; i < N; i++) if (e[i] < 128 && dead[LAB[i]]) dl.push(i); B.crumble(dl); rest.slice(0, 3).forEach(function (r) { c = toWorld(p, [g.ox + r.x * g.c, g.oy + r.y * g.c, g.oz + r.z * g.c]); self.emit('crumbs', { p: c, f: p.fl, n: r.c }); }); }
+var ch = big.map(function (c) { return self.chunk(p, c.l); }).filter(function (q) { if (!full(q)) self.emit('crumbs', { p: q.cen, f: p.fl, n: 12 }); return !q.bit.none; }); if (big.length) for (i = 0; i < N; i++) if (e[i] < 128 && LAB[i] !== main.l) B.cut(i);
+recount(p, !big.length); var sp = ch.length ? this.lost(p, null) : null; ch.forEach(function (q) { self.wake(q, { spin: sp, par: p }); }); if (B.none) { p.st = 2; return true; } if (self1) { this.wake(p, { spin: sp }); return true; } if (!ch.length) return this.statics(p); return true;
 };
 function spread(B, N) { // Nachbarzellen (auch Luft und Verzierungen) dem nächsten Teil zuordnen
 var g = B.g, e = B.e, nx = g.nx, sl = nx * g.ny, a = 0, b = 0, i, j, k, x, y, z; for (i = 0; i < N; i++) if (LAB[i]) STK[b++] = i;
 while (a < b) { i = STK[a++]; x = i % nx; y = ((i / nx) | 0) % g.ny; z = (i / sl) | 0; k = LAB[i]; if (x > 0 && !LAB[j = i - 1] && e[j] < 128) { LAB[j] = k; STK[b++] = j; } if (x < nx - 1 && !LAB[j = i + 1] && e[j] < 128) { LAB[j] = k; STK[b++] = j; } if (y > 0 && !LAB[j = i - nx] && e[j] < 128) { LAB[j] = k; STK[b++] = j; } if (y < g.ny - 1 && !LAB[j = i + nx] && e[j] < 128) { LAB[j] = k; STK[b++] = j; } if (z > 0 && !LAB[j = i - sl] && e[j] < 128) { LAB[j] = k; STK[b++] = j; } if (z < g.nz - 1 && !LAB[j = i + sl] && e[j] < 128) { LAB[j] = k; STK[b++] = j; } }
 }
-function recount(p) { // Restmenge, Grenzen und Größe nach einer Teilung
-var B = p.bit, g = B.g, i, x, y, z, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9], n = 0; for (i = 0, z = 0; z < g.nz; z++) for (y = 0; y < g.ny; y++) for (x = 0; x < g.nx; x++, i++) { if (B.e[i] >= 128 || g.d[i] >= TH) continue; if (g.d[i] < 128) n++; if (x < lo[0]) lo[0] = x; if (y < lo[1]) lo[1] = y; if (z < lo[2]) lo[2] = z; if (x > hi[0]) hi[0] = x; if (y > hi[1]) hi[1] = y; if (z > hi[2]) hi[2] = z; }
-B.left = B.full = max(1, n); B.lo = [0, 0, 0]; B.hi = [g.nx, g.ny, g.nz]; B.dirty = B.meshDirty = true; B.footOk = false; B.z = null; if (hi[0] < lo[0]) return; p.box = lo.concat(hi, g.n); fitBox(p);
+function full(q) { if (q.bit.none) q.st = 2; return !q.bit.none; } // ein Stück aus lauter hauchdünnen Resten gibt es nicht
+function recount(p, small) { // Restmenge, Grenzen und Größe nach einer Teilung (small: nur Krümel verloren, das feine Raster stimmt schon)
+if (!small) p.bit.refit(); p.bit.sure(); var B = p.bit, Q = B.mt, g = B.g, i, x, y, z, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9], n = 0; for (i = 0, z = 0; z < g.nz; z++) for (y = 0; y < g.ny; y++) for (x = 0; x < g.nx; x++, i++) { if (B.e[i] >= 128 || (Q && Q[i] ? Q[i] === 2 : g.d[i] >= TH)) continue; if (g.d[i] < 128) n++; if (x < lo[0]) lo[0] = x; if (y < lo[1]) lo[1] = y; if (z < lo[2]) lo[2] = z; if (x > hi[0]) hi[0] = x; if (y > hi[1]) hi[1] = y; if (z > hi[2]) hi[2] = z; }
+B.left = B.full = max(1, n); B.lo = [0, 0, 0]; B.hi = [g.nx, g.ny, g.nz]; B.dirty = B.meshDirty = true; B.footOk = false; B.z = null; B.none = hi[0] < lo[0]; if (hi[0] < lo[0]) return; p.box = lo.concat(hi, g.n); fitBox(p);
 }
 function fitBox(p) { // Größe und Mitte aus den belegten Zellen; ohne Teilung zählt die ganze Form
 var b = p.box, T = p.T; if (!b) { p.cen = toWorld(p, [(T.mn[0] + T.mx[0]) / 2, T.cy, (T.mn[2] + T.mx[2]) / 2]); return; } var g = G.gridDims(T, b[6]), c = g.c, w = (b[3] - b[0] + 1) * c * p.s, h = (b[4] - b[1] + 1) * c * p.s, d = (b[5] - b[2] + 1) * c * p.s;
@@ -2515,16 +2712,16 @@ p.lim = [[g.ox + (b[0] - 1) * c, g.oy + (b[1] - 1) * c, g.oz + (b[2] - 1) * c], 
 G.fitBox = fitBox;
 P.chunk = function (p, l) { // neues Objekt aus den Zellen mit Kennung l
 var q = { T: p.T, p: p.p.slice(), s: p.s, up: p.up.slice(), R: p.R.slice(), c1: p.c1, c2: p.c2, st: 1, buried: false, rad: p.rad, size: p.size, fl: p.fl, fixed: false, i: this.world.props.length, cen: p.cen.slice(), chunk: true, src: p.chunk ? p.src : p.i, dyn: true, bat: null, cell: null, free: true }, b = q.bit = new G.Bitten(q), e = p.bit.e, f = b.e, N = f.length;
-for (var i = 0; i < N; i++) f[i] = LAB[i] === l ? e[i] : max(e[i], e[i] < 128 ? 255 : e[i]); b.last = this.time; recount(q); this.world.props.push(q); this.near.push(q); this.bitten.push(q); return q;
+var K = p.bit; if (K.f) { b.f = K.f.copy(b); b.list = K.list.slice(); b.e0 = K.e0 ? K.e0.slice() : new Uint8Array(N); } for (var i = 0; i < N; i++) if (LAB[i] === l || e[i] >= 128) f[i] = e[i]; else { f[i] = 255; if (b.e0) b.e0[i] = 255; } b.last = this.time; recount(q); this.world.props.push(q); this.near.push(q); this.bitten.push(q); return q;
 };
 P.lost = function (p) { // Richtung (Welt), in der am meisten fehlt: dorthin kippt es
 var g = p.bit.g, T = layers2(p.T, g), x = 0, z = 0, n = 0, i = 0, a, b, c, e = p.bit.e, d = g.d; for (c = 0; c < g.nz; c++) for (b = 0; b < g.ny; b++) for (a = 0; a < g.nx; a++, i++) if (d[i] < 128 && e[i] >= 128 && b < T.top) { x += a; z += c; n++; } if (!n) return null; x = x / n - T.cx; z = z / n - T.cz; var l = sqrt(x * x + z * z); if (l < 0.6) { a = this.time * 7; x = Math.cos(a); z = Math.sin(a); l = 1; } return mv(p.R, [x / l, 0, z / l]);
 };
 function layers2(T, g) { if (T.mid) return T.mid; var x = 0, z = 0, n = 0, i = 0, a, b, c; for (c = 0; c < g.nz; c++) for (b = 0; b < g.ny; b++) for (a = 0; a < g.nx; a++, i++) if (g.d[i] < 128) { x += a; z += c; n++; } return (T.mid = { cx: x / (n || 1), cz: z / (n || 1), top: g.ny }); }
 P.statics = function (p) {
-var B = p.bit, g = B.g, u = upLocal(p); if (u[1] < 0.93) return this.balance(p); var O = layers(p.T), S = profile(g, B.e, LAB, 1), y, worst = 0, at = -1, i, tol = 0.75, mass = O.m * 0.035;
+var B = p.bit, g = B.g, u = upLocal(p); if (u[1] < 0.93) return this.balance(p); var O = layers(p.T), S = profile(g, B.e, LAB, 1, B.f ? B.wk : null), y, worst = 0, at = -1, i, tol = 0.75, mass = O.m * 0.035;
 for (y = 1; y < g.ny - 1; y++) {
-if (S.M[y] < mass || !S.A[y] || !O.A[y]) continue; var ex = max(0.6, S.E[y]), e0 = min(1.5, O.D[y] / max(0.6, O.E[y])), e1 = min(1.5, S.D[y] / ex), r = S.M[y] / S.A[y] * (1 + 2.2 * e1) / (O.M[y] / O.A[y] * (1 + 2.2 * e0)); if (O.A[y] < 7) r *= 0.8;
+if (S.M[y] < mass || !O.A[y]) continue; if (S.A[y] < 1e-6) { worst = 1e9; at = y; S.X[y] = S.CX[y]; S.Z[y] = S.CZ[y]; continue; } var ex = max(0.6, S.E[y]), e0 = min(1.5, O.D[y] / max(0.6, O.E[y])), e1 = min(1.5, S.D[y] / ex), r = S.M[y] / S.A[y] * (1 + 2.2 * e1) / (O.M[y] / O.A[y] * (1 + 2.2 * e0)); if (O.A[y] < 7) r *= 0.8;
 var out = S.D[y] - ex - tol - max(0, O.D[y] - O.E[y]); if (out > 0) r = max(r, 4 + out); if (r > worst) { worst = r; at = y; }
 }
 if (worst < 3.3) return this.balance(p);
@@ -2532,13 +2729,17 @@ var N = g.nx * sl0(g), nx = g.nx, x, z, wob = S.A[at] > 14 ? 1.3 : 0, cu = S.D[a
 for (z = 0; z < g.nz; z++) for (y = 0; y < g.ny; y++) for (x = 0; x < nx; x++, i++) if (LAB[i] === 1 && y + (G.hash2(x >> 1, z >> 1, 5) - 0.5) * wob > at) { LAB[i] = 2; if (g.d[i] < 128) up++; } else if (LAB[i] === 1 && g.d[i] < 128) dn++;
 if (!cu) { var dx = O.X[at] - S.X[at], dz = O.Z[at] - S.Z[at], l = sqrt(dx * dx + dz * dz); if (l > 0.35) cu = [dx / l, dz / l]; else { l = this.time * 5; cu = [Math.cos(l), Math.sin(l)]; } } var E = S.D[at] > 0.5 ? max(0, S.E[at]) : reach(g, B.e, at, S.X[at], S.Z[at], cu), pv = [g.ox + (S.X[at] + cu[0] * E * 0.9) * g.c, g.oy + (at + 0.5) * g.c, g.oz + (S.Z[at] + cu[1] * E * 0.9) * g.c], dir = mv(p.R, [cu[0], 0, cu[1]]);
 if (dn < max(4, g.solid * 0.004)) { this.wake(p, { spin: dir, pivot: pv }); return true; } if (up < max(4, g.solid * 0.006)) return this.balance(p);
-spread(B, N); var q = this.chunk(p, 2), e = B.e; for (i = 0; i < N; i++) if (e[i] < 128 && LAB[i] === 2) e[i] = 255; recount(p); this.wake(q, { spin: dir, pivot: pv, par: p }); this.emit('crack', { p: toWorld(p, pv), f: p.fl, size: q.size }); return true;
+spread(B, N); var q = this.chunk(p, 2), e = B.e; for (i = 0; i < N; i++) if (e[i] < 128 && LAB[i] === 2) B.cut(i); recount(p); if (B.none) p.st = 2; if (full(q)) this.wake(q, { spin: dir, pivot: pv, par: p }); this.emit('crack', { p: toWorld(p, pv), f: p.fl, size: q.size }); return true;
 };
 function sl0(g) { return g.ny * g.nz; }
 function reach(g, e, y, cx, cz, u) { var m = 0; for (var z = 0; z < g.nz; z++) for (var x = 0; x < g.nx; x++) { var i = (z * g.ny + y) * g.nx + x; if (g.d[i] < TH && e[i] < 128 && LAB[i] === 1) m = max(m, (x - cx) * u[0] + (z - cz) * u[1]); } return m; }
+P.lean0 = function (p) {
+var T = p.T, B = p.bit, g = B.g, k, i, w = 0; if (T.l0 !== undefined && T.l0n === g.n) return T.l0; p.bit = new G.Bitten(p); var F = this.footing(p).map(function (c) { return [g.ox + c % g.nx * g.c, 0, g.oz + ((c / (g.nx * g.ny)) | 0) * g.c]; }), M = masses(p); p.bit = B;
+if (M && F.length) for (k = 0; k < 16; k++) { var u = Math.cos(k * 0.3927), v = Math.sin(k * 0.3927), m = -1e9; for (i = 0; i < F.length; i++) m = max(m, (F[i][0] - M.com[0]) * u + (F[i][2] - M.com[2]) * v); w = max(w, -m); } T.l0n = g.n; return (T.l0 = w);
+};
 P.balance = function (p) {
 var B = p.bit, g = B.g, F = [], i, c = B.footOk ? B.foot : this.footing(p), u = upLocal(p); for (i = 0; i < c.length; i++) if (B.e[c[i]] < 128) F.push([g.ox + c[i] % g.nx * g.c, g.oy + ((c[i] / g.nx) | 0) % g.ny * g.c, g.oz + ((c[i] / (g.nx * g.ny)) | 0) * g.c]); if (!F.length) { this.wake(p, {}); return true; } var m = masses(p); if (!m) return false;
-var a = flat(p, F, u), o = outside(a.F, a.c(m.com)[0], a.c(m.com)[2], g.c * 1.1 + 0.02 * p.T.size + (p.settled ? 0.06 * p.T.size : 0)); if (!o) return false; this.wake(p, { spin: a.back(o) }); return true;
+var a = flat(p, F, u), o = outside(a.F, a.c(m.com)[0], a.c(m.com)[2], g.c * 1.1 + 0.02 * p.T.size + (p.settled ? 0.06 * p.T.size : 0) + (p.tilt || p.box ? 0 : this.lean0(p))); if (!o) return false; this.wake(p, { spin: a.back(o) }); return true;
 };
 function flat(p, F, u) { // Punkte in ein Koordinatensystem mit "oben" = Weltoben drehen
 var x = G.norm(cross(abs(u[0]) < 0.8 ? [1, 0, 0] : [0, 0, 1], u)), z = cross(x, u), c = function (v) { return [dot(v, x), dot(v, u), dot(v, z)]; }; return { F: F.map(c), c: c, back: function (o) { return mv(p.R, [x[0] * o[0] + z[0] * o[2], x[1] * o[0] + z[1] * o[2], x[2] * o[0] + z[2] * o[2]]); } };
@@ -2563,7 +2764,7 @@ if (!n) return null; X = S[0] / n; Y = S[1] / n; Z = S[2] / n; xx = xx / n - X *
 return { com: [g.ox + X * c, g.oy + Y * c, g.oz + Z * c], I: [(yy + zz) * c2, -xy * c2, -xz * c2, -xy * c2, (xx + zz) * c2, -yz * c2, -xz * c2, -yz * c2, (xx + yy) * c2], pts: extremes(L.length / 3, function (i, o) { o[0] = g.ox + L[i * 3] * c; o[1] = g.oy + L[i * 3 + 1] * c; o[2] = g.oz + L[i * 3 + 2] * c; }) };
 }
 function eat(B, x, y, z) {
-var g = B.g, e = B.e, v = G.gridSample(e, g, x, y, z), h = g.c * 0.5, a, b, c, l; if (v === null || v < 2) return 1e9; function s(x, y, z) { var q = G.gridSample(e, g, x, y, z); return q === null ? v : q; }
+var g = B.g, e = B.e, f = B.f, v = G.gridSample(e, g, x, y, z), h = g.c * 0.5, a, b, c, l; if (v === null || v < 2) return 1e9; function s(x, y, z) { var q = G.gridSample(e, g, x, y, z); return q === null ? v : f ? G.halfE(q) : q; } if (f) v = G.halfE(v);
 a = s(x + h, y, z) - s(x - h, y, z); b = s(x, y + h, z) - s(x, y - h, z); c = s(x, y, z + h) - s(x, y, z - h); l = sqrt(a * a + b * b + c * c) / g.c; if (l * g.c < 12) return v < 128 ? g.c : -h; return max(-2.5 * g.c, min(2.5 * g.c, (128 - v) / l));
 }
 function obst(q, w) {
@@ -2723,7 +2924,7 @@ if (p.dl.length) { H = hull(p.T); for (i = 0; i < p.dl.length; i++) for (j = 0; 
 if (air < mv0) { this.moveProp(p, -max(0, air)); p.dl = null; if (on && on.st !== 2) { p.on = [on]; p.settled = true; } else lean(p, this.world.planet); return false; }
 this.moveProp(p, -mv0); if (p.T.o.cake) return sqrt(dot(p.p, p.p)) > 4 + p.size; if (p.fell > 60 + p.size * 30 + this.pl.eye * 12) { p.st = 2; this.emit('lost', p); return false; } return true;
 };
-function lean(p, g) { var u = G.norm(p.p), n = [0, 0, 0], h = max(g.h * 0.5, p.size * 0.15); if (!g.normal(p.p[0] + u[0] * h, p.p[1] + u[1] * h, p.p[2] + u[2] * h, n)) return; var c = dot(n, u); if (c < 0.3) return; var a = cross(u, n), l = sqrt(dot(a, a)); if (l < 0.05) return; var w = min(Math.asin(min(1, l)), 0.7); p.R = turn(p.R, [a[0] / l * w, a[1] / l * w, a[2] / l * w], 1); p.tilt = true; fitBox(p); }
+function lean(p, g) { var u = G.norm(p.p), n = [0, 0, 0], h = max(g.h * 0.5, p.size * 0.15); if (!g.normal(p.p[0] + u[0] * h, p.p[1] + u[1] * h, p.p[2] + u[2] * h, n, p.size * 0.12)) return; var c = dot(n, u); if (c < 0.3) return; var a = cross(u, n), l = sqrt(dot(a, a)); if (l < 0.05) return; var w = min(Math.asin(min(1, l)), 0.7); p.R = turn(p.R, [a[0] / l * w, a[1] / l * w, a[2] / l * w], 1); p.tilt = true; fitBox(p); }
 P.ready = function (dt) { // in Ruhe schon die Prüfpunkte der Dinge ringsum vorbereiten, damit es beim Umfallen nicht ruckelt
 this.readyT = (this.readyT || 0) - dt; if (this.readyT > 0) return; this.readyT = 0.25; for (var i = 0; i < this.near.length; i++) { var q = this.near[i]; if (!q.T.srf && q.size > this.pl.eye * 0.1 && hard(q)) { surf(q.T, G.weak ? 180 : 230); return; } }
 };
@@ -2761,12 +2962,15 @@ w = G.clamp(128 + s * STEP + grain(x, y, z), 2, 253) | 0; if (Math.abs(w - 128) 
 }
 if (dec) for (i = 0; i < N; i++) if ((v = e[i]) === FULL || v === NONE) { m = v === FULL ? TOP : -TOP; if ((i < 1 || q[i - 1] === m) && (i + 1 >= N || q[i + 1] === m) && (i < nx || q[i - nx] === m) && (i + nx >= N || q[i + nx] === m) && (i < sl || q[i - sl] === m) && (i + sl >= N || q[i + sl] === m)) e[i] = m > 0 ? 255 : 0; }
 }
-function pack(B) { var g = B.g, E, o, n; if (B.z) return B.z; E = new RC.Enc(); code(g, B.e, E, null); o = E.end(); n = o.length; while (n > 5 && !o[n - 1]) n--; return (B.z = (g.n < 36 ? '0' : '') + g.n.toString(36) + RC.b64(o, n)); } // zwei Zeichen Feinheit, dann die Form
-function unpack(p, s) {
-var B = new G.Bitten(p), g = B.g, i, n = 0, d = g.d, e = B.e, k = parseInt(s.slice(0, 2), 36), D = new RC.Dec(RC.unb64(s.slice(2))), h, x, y, z, v, t;
+function pack(B) { var g = B.g, E, o, n; if (B.z) return B.z; if (B.f) { B.tidy(); o = B.list2(); E = { g: g, e: B.e0 || new Uint8Array(B.e.length) }; n = B.e0 ? pack(E) : g.z0 || (g.z0 = pack(E)); return (B.z = n + '.' + B.f.m + RC.b64(o, o.length)); } // kleine Happen: Maske und Liste
+E = new RC.Enc(); code(g, B.e, E, null); o = E.end(); n = o.length; while (n > 5 && !o[n - 1]) n--; return (B.z = (g.n < 36 ? '0' : '') + g.n.toString(36) + RC.b64(o, n)); } // zwei Zeichen Feinheit, dann die Form
+function unpack(p, s0) {
+var B = new G.Bitten(p), g = B.g, i, n = 0, FL = s0.split('.'), s = FL[0], d = g.d, e = B.e, k = parseInt(s.slice(0, 2), 36), D = new RC.Dec(RC.unb64(s.slice(2))), h, x, y, z, v, t;
 if (k === g.n) code(g, e, null, D);
 else { h = G.typeGrid(p.T, k); t = new Uint8Array(h.d.length); code(h, t, null, D); for (i = 0, z = 0; z < g.nz; z++) for (y = 0; y < g.ny; y++) for (x = 0; x < g.nx; x++, i++) { v = G.gridSample(t, h, g.ox + x * g.c, g.oy + y * g.c, g.oz + z * g.c); e[i] = v === null ? 0 : v; } } // auf einem anderen Gerät gespeichert: umrechnen
-for (i = 0; i < d.length; i++) if (d[i] < 128 && e[i] < 128) n++; B.left = n; if (p.box) B.full = Math.max(1, n); B.lo = [0, 0, 0]; B.hi = [g.nx, g.ny, g.nz]; if (k === g.n) B.z = s; B.last = game ? game.time : 0; return B;
+for (i = 0; i < d.length; i++) if (d[i] < 128 && e[i] < 128) n++; B.left = n; if (p.box) B.full = Math.max(1, n); B.lo = [0, 0, 0]; B.hi = [g.nx, g.ny, g.nz]; B.last = game ? game.time : 0;
+if (FL[1]) { i = RC.unb64(FL[1].slice(1)); B.setList(i.subarray(0, Math.floor((FL[1].length - 1) * 3 / 4))); if (B.left < g.solid || p.box) B.e0 = e.slice(); i = +FL[1].charAt(0); if (k !== g.n) i = B.fineFor((h.c / i) * 1.8); B.setFine(i); if (p.box) B.full = Math.max(1, B.left); }
+if (k === g.n) B.z = s0; return B;
 }
 G.packBite = pack; G.unpackBite = unpack;
 function at(a, g, x, y, z) { // Rasterwert, am Rand geklemmt wie im Shader
@@ -2774,11 +2978,13 @@ var X = G.clamp((x - g.ox) / g.c, 0, g.nx - 1.001), Y = G.clamp((y - g.oy) / g.c
 return ((a[o] * (1 - u) + a[o + 1] * u) * (1 - v) + (a[o + sx] * (1 - u) + a[o + sx + 1] * u) * v) * (1 - w) + ((a[o + sl] * (1 - u) + a[o + sl + 1] * u) * (1 - v) + (a[o + sl + sx] * (1 - u) + a[o + sl + sx + 1] * u) * v) * w;
 }
 G.frozenMesh = function (T, B, M) {
-var g = B.g, e = B.e, V = [], IX = [], map = {}, i, C = g.c; // je Ecke: Ort, Wert, Normale, Farbe, Muster
-function vert(k) { var a = [M.pos[k * 3], M.pos[k * 3 + 1], M.pos[k * 3 + 2], 0], q; a[3] = at(e, g, a[0], a[1], a[2]) - 128; for (q = 0; q < 4; q++) a.push(M.nor[k * 4 + q]); for (q = 0; q < 4; q++) a.push(M.col[k * 4 + q]); a.push(M.uv ? M.uv[k * 2] : 0, M.uv ? M.uv[k * 2 + 1] : 0); a.id = k; return a; }
+var g = B.g, e = B.e, V = [], IX = [], map = {}, i, f = B.f, C = f ? f.c : g.c; // je Ecke: Ort, Wert, Normale, Farbe, Muster
+function eat(x, y, z) { return f ? Math.min(255, Math.max(0, f.at(x, y, z))) : at(e, g, x, y, z); }
+function vert(k) { var a = [M.pos[k * 3], M.pos[k * 3 + 1], M.pos[k * 3 + 2], 0], q; a[3] = eat(a[0], a[1], a[2]) - 128; for (q = 0; q < 4; q++) a.push(M.nor[k * 4 + q]); for (q = 0; q < 4; q++) a.push(M.col[k * 4 + q]); a.push(M.uv ? M.uv[k * 2] : 0, M.uv ? M.uv[k * 2 + 1] : 0); a.id = k; return a; }
 function mix(a, b, t) { var r = [], q; for (q = 0; q < a.length; q++) r.push(a[q] + (b[q] - a[q]) * t); r[11] = a[11]; return r; }
 function put(a) { var k = a.id; if (k !== undefined && map[k] !== undefined) return map[k]; var n = V.length; V.push(a); if (k !== undefined) map[k] = n; return n; }
 function range(a, b, c) { // 0 = ganz da, 1 = ganz weg, 2 = gemischt
+if (f) return f.range([Math.min(a[0], b[0], c[0]), Math.min(a[1], b[1], c[1]), Math.min(a[2], b[2], c[2])], [Math.max(a[0], b[0], c[0]), Math.max(a[1], b[1], c[1]), Math.max(a[2], b[2], c[2])]);
 var lo = [0, 0, 0], hi = [0, 0, 0], O = [g.ox, g.oy, g.oz], N = [g.nx, g.ny, g.nz], q, x, y, z, any = false, all = true; for (q = 0; q < 3; q++) { lo[q] = G.clamp(Math.floor((Math.min(a[q], b[q], c[q]) - O[q]) / C), 0, N[q] - 1); hi[q] = G.clamp(Math.ceil((Math.max(a[q], b[q], c[q]) - O[q]) / C), 0, N[q] - 1); }
 for (z = lo[2]; z <= hi[2]; z++) for (y = lo[1]; y <= hi[1]; y++) for (x = lo[0], q = (z * g.ny + y) * g.nx + x; x <= hi[0]; x++, q++) { if (e[q] >= 128) any = true; else all = false; if (any && !all) return 2; } return any ? 1 : 0;
 }
@@ -2789,11 +2995,11 @@ var ab = l2(a, b), bc = l2(b, c), ca = l2(c, a), m = Math.max(ab, bc, ca), h; if
 if (m === ab) { h = mid(a, b); tri(a, h, c, deep + 1); tri(h, b, c, deep + 1); } else if (m === bc) { h = mid(b, c); tri(a, b, h, deep + 1); tri(a, h, c, deep + 1); } else { h = mid(c, a); tri(a, b, h, deep + 1); tri(h, b, c, deep + 1); } return; }
 clip([a, b, c]);
 }
-function mid(a, b) { var h = mix(a, b, 0.5); h[3] = at(e, g, h[0], h[1], h[2]) - 128; return h; }
+function mid(a, b) { var h = mix(a, b, 0.5); h[3] = eat(h[0], h[1], h[2]) - 128; return h; }
 function clip(P) { var o = [], k, a, b; for (k = 0; k < P.length; k++) { a = P[k]; b = P[(k + 1) % P.length]; if (a[3] <= 0) o.push(a); if ((a[3] <= 0) !== (b[3] <= 0)) o.push(mix(a, b, a[3] / (a[3] - b[3]))); } if (o.length < 3) return; var n = o.map(put); for (k = 2; k < n.length; k++) IX.push(n[0], n[k - 1], n[k]); }
 for (i = 0; i < M.idx.length; i += 3) tri(vert(M.idx[i]), vert(M.idx[i + 1]), vert(M.idx[i + 2]), 0);
 var n = V.length, S = { nv: n, pos: new Float32Array(n * 3), nor: new Int8Array(n * 4), col: new Uint8Array(n * 4), uv: new Int16Array(n * 2), idx: new Uint16Array(IX) }; V.forEach(function (a, k) { S.pos.set(a.slice(0, 3), k * 3); S.nor.set(a.slice(4, 8), k * 4); S.col.set(a.slice(8, 12), k * 4); S.uv[k * 2] = a[12]; S.uv[k * 2 + 1] = a[13]; });
-var A = B.build(), O = [], pos = [], nor = [], own = {}; function cv(k) { var x = A.pos[k * 3], y = A.pos[k * 3 + 1], z = A.pos[k * 3 + 2]; return [x, y, z, at(g.d, g, x, y, z) - 130, A.nor[k * 4], A.nor[k * 4 + 1], A.nor[k * 4 + 2], k]; }
+var A = B.build(), O = [], pos = [], nor = [], own = {}; function cv(k) { var x = A.pos[k * 3], y = A.pos[k * 3 + 1], z = A.pos[k * 3 + 2]; return [x, y, z, (f ? f.form(x, y, z) : at(g.d, g, x, y, z)) - 130, A.nor[k * 4], A.nor[k * 4 + 1], A.nor[k * 4 + 2], k]; }
 function cp(a, orig) { if (orig && own[a[7]] !== undefined) return own[a[7]]; var q = pos.length / 3; pos.push(a[0], a[1], a[2]); nor.push(a[4], a[5], a[6], 0); if (orig) own[a[7]] = q; return q; }
 for (i = 0; i < A.idx.length; i += 3) { var Q = [cv(A.idx[i]), cv(A.idx[i + 1]), cv(A.idx[i + 2])], o = [], k, a, b, t, m; for (k = 0; k < 3; k++) { a = Q[k]; b = Q[(k + 1) % 3]; if (a[3] <= 0) o.push(cp(a, true)); if ((a[3] <= 0) !== (b[3] <= 0)) { t = a[3] / (a[3] - b[3]); m = []; for (var q2 = 0; q2 < 7; q2++) m.push(a[q2] + (b[q2] - a[q2]) * t); o.push(cp(m)); } } for (k = 2; k < o.length; k++) O.push(o[0], o[k - 1], o[k]); }
 return { skin: S, cut: { pos: new Float32Array(pos), nor: new Int8Array(nor), idx: new Uint16Array(O) } };
@@ -2873,10 +3079,10 @@ var PATF = 'uniform sampler2D uPat,uWin;varying vec2 vU;varying vec4 vA,vB;vec4 
 var SRC = {
 ground: ['attribute vec4 aP,aN,aT,aS;uniform mat4 uVP;uniform vec4 uO,uQ,uD;varying vec3 vP,vN,vQ;varying vec4 vT,vS;varying vec4 vX;' + // uO: Ursprung+Zellgröße, uQ: Rauschversatz+Maßstab, uD: Tiefe
 'void main(){vec3 l=aP.xyz*(uO.w/1800.);vP=l+uO.xyz;vQ=l*uQ.w+uQ.xyz;vN=aN.xyz;vT=aT;vS=aS;float d=aP.w*uO.w/600.;vX=vec4(min((uD.x+d)*uD.y,400.),uD.z+d*uD.w,aN.w,length(vP));gl_Position=uVP*vec4(vP,1.);}',
-HP + LIGHT + 'uniform sampler2D uNoise;uniform vec3 uCream;uniform float uT;varying vec3 vP,vN,vQ;varying vec4 vT,vS;varying vec4 vX;' +
+HP + LIGHT + 'uniform sampler2D uNoise;uniform vec3 uCream;uniform float uT,uZ;varying vec3 vP,vN,vQ;varying vec4 vT,vS;varying vec4 vX;' +
 'void main(){vec3 n=normalize(vN);vec3 m=abs(n);vec2 q=m.y>.6?vQ.xz:(m.x>m.z?vQ.zy:vQ.xy);vec4 a=texture2D(uNoise,q);vec4 b=texture2D(uNoise,q*3.7);vec3 c;float gloss=0.;float e=vX.x+(b.r-.5)*.8;' +
 'if(e<1.){c=vT.rgb*(.86+.22*b.r+.12*a.b);if(vT.a>.3){vec4 r=texture2D(uNoise,q*1.6+vec2(uT*.02,uT*.013));float g=smoothstep(.60,.70,r.b*.6+b.b*.5);c=mix(c,vec3(1.),g*.32);gloss=.55;}}' +
-'else{float w=vX.y+(a.b-.5)*.34;float s=abs(fract(w)-.5)*2.;float k=smoothstep(.70,.76,s+(b.r-.5)*.10);vec3 sp=vS.rgb;c=sp*(.80+.40*b.r);' +
+'else{if(uZ>1.5){a=texture2D(uNoise,q*uZ);b=texture2D(uNoise,q*3.7*uZ);}float w=vX.y+(a.b-.5)*.34;float s=abs(fract(w)-.5)*2.;float k=smoothstep(.70,.76,s+(b.r-.5)*.10);vec3 sp=vS.rgb;c=sp*(.80+.40*b.r);' +
 'if(vS.a<.25){c=mix(c,sp*.52,b.g*.75);c=mix(c,uCream*(.93+.12*b.r),k);}else if(vS.a<.75){c=mix(c,sp*1.25+.12,k*.45);c+=b.g*.16;gloss=.5;}else{c=mix(c,min(sp*1.25+.10,vec3(1.)),k*.8);c=mix(c,sp*.72,b.g*.6);c*=1.12;}' +
 'c=mix(c,mix(vT.rgb,vec3(1.),.42),smoothstep(6.4,3.6,e)*step(vS.a,.9));}' +
 'c=lit(c,n,vX.z,1.);if(gloss>0.){vec3 h=normalize(normalize(-vP)+uSun);c+=uSunC*pow(max(dot(n,h),0.),40.)*gloss;}' +
@@ -2927,9 +3133,11 @@ PREC + 'uniform vec3 uC;uniform float uA;varying vec2 vQ;void main(){float a=(1.
 };
 var ICE = { cols: 1, tw: 1, th: 1 }; // Platzhalter für ausgelagerte Objekte
 var ATLAS = 'uniform sampler2D uGrid;uniform vec4 uG0,uG1,uG2;vec2 grid(vec3 l){vec3 p=clamp((l-uG0.xyz)/uG0.w,vec3(0.),uG1.xyz-1.001);float z=floor(p.z);float f=p.z-z;vec2 a=vec2(mod(z,uG1.w),floor(z/uG1.w));float z2=min(z+1.,uG1.z-1.);vec2 b=vec2(mod(z2,uG1.w),floor(z2/uG1.w));vec2 q=p.xy+.5;return mix(texture2D(uGrid,(a*uG1.xy+q)*uG2.xy).ra,texture2D(uGrid,(b*uG1.xy+q)*uG2.xy).ra,f);}\n';
+var ATLASF = 'uniform sampler2D uGrid,uPage;uniform vec4 uG0,uG1,uG2;vec2 grid(vec3 l){vec3 p=clamp((l-uG0.xyz)/uG0.w,vec3(0.),uG1.xyz-1.001);vec3 b=floor(p*.125);vec2 t=floor(texture2D(uPage,vec2((b.x+.5)*uG2.x,(b.z*uG1.w+b.y+.5)*uG2.y)).ra*255.+.5);float k=t.x+t.y*256.;if(k<.5)return vec2(0.);if(k>65534.)return vec2(1.,0.);' +
+'k-=1.;float r=floor((k+.5)/uG2.z);vec2 o=vec2(k-r*uG2.z,r)*27.;vec3 q=p-b*8.;float z=min(floor(q.z),7.),f=q.z-z,y=floor((z+.5)/3.),z2=z+1.,y2=floor((z2+.5)/3.);q.xy+=o+.5;return mix(texture2D(uGrid,(q.xy+vec2(z-y*3.,y)*9.)*uG2.w).ra,texture2D(uGrid,(q.xy+vec2(z2-y2*3.,y2)*9.)*uG2.w).ra,f);}\n';
 function shader(name) {
-var p = gl.createProgram(), s = SRC[name];
-[gl.VERTEX_SHADER, gl.FRAGMENT_SHADER].forEach(function (t, i) { var h = gl.createShader(t); gl.shaderSource(h, s[i].replace('ATLAS', ATLAS)); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS)) throw new Error('Shader ' + name + ': ' + gl.getShaderInfoLog(h)); gl.attachShader(p, h); });
+var fine = name === 'skinF' || name === 'cutF'; if (fine) name = name.slice(0, -1); var p = gl.createProgram(), s = SRC[name];
+[gl.VERTEX_SHADER, gl.FRAGMENT_SHADER].forEach(function (t, i) { var h = gl.createShader(t); gl.shaderSource(h, s[i].replace('ATLAS', fine ? ATLASF : ATLAS)); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS)) throw new Error('Shader ' + name + ': ' + gl.getShaderInfoLog(h)); gl.attachShader(p, h); });
 var AT = { ground: ['aP', 'aN', 'aT', 'aS'], shade: ['aP', 'aQ'], prop: ['aP', 'aN', 'aC', 'aU'], skin: ['aP', 'aN', 'aC', 'aU'], cut: ['aP', 'aN'], tool: ['aP', 'aN', 'aC', 'aU'], bite: ['aP', 'aN', 'aC', 'aU'], sky: ['aP'], dots: ['aP', 'aC'], beam: ['aP'] }[name]; AT.forEach(function (a, i) { gl.bindAttribLocation(p, i, a); });
 gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('Link ' + name + ': ' + gl.getProgramInfoLog(p));
 var u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); for (var i = 0; i < n; i++) { var a = gl.getActiveUniform(p, i).name; u[a] = gl.getUniformLocation(p, a); }
@@ -2952,7 +3160,7 @@ gl = canvas.getContext('webgl', o) || canvas.getContext('experimental-webgl', o)
 Rn.gl = gl; Rn.canvas = canvas; Rn.setup(); return true;
 };
 Rn.setup = function () {
-cur = null; attrs = 0; S = {}; Rn.ice = null; for (var k in SRC) S[k] = shader(k);
+cur = null; attrs = 0; S = {}; Rn.ice = null; for (var k in SRC) S[k] = shader(k); S.skinF = shader('skinF'); S.cutF = shader('cutF');
 gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.frontFace(gl.CCW);
 Rn.quad = buf(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]));
 var n = 128, d = new Uint8Array(n * n * 4), i = 0, x, y, r = G.rng(4), pts = []; for (x = 0; x < 150; x++) pts.push([r() * n, r() * n, r.range(1, 3.4)]);
@@ -2993,11 +3201,11 @@ Rn.pat = tex(n, n, gl.RGBA, A, true, true); Rn.win = tex(n, n, gl.RGBA, B, true,
 var af = gl.getExtension('EXT_texture_filter_anisotropic') || gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic'); if (af && !G.lowPoly) [Rn.pat, Rn.win].forEach(function (t) { gl.bindTexture(gl.TEXTURE_2D, t); gl.texParameterf(gl.TEXTURE_2D, af.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(4, gl.getParameter(af.MAX_TEXTURE_MAX_ANISOTROPY_EXT))); });
 }
 function patTex(u) { tx(u.uPat, 1, Rn.pat); tx(u.uWin, 2, Rn.win); }
-var SZ = []; for (var q9 = 0; q9 < 10; q9++) SZ.push(3 * Math.pow(2, q9));
+var SZ = []; for (var q9 = 0; q9 < 13; q9++) SZ.push(0.375 * Math.pow(2, q9));
 var EDGE = [14, 20, 30, 46, 72, 115, 190, 320, 560]; // Gebietsgröße je Größenklasse der Objekte
 Rn.free = function () { var w = Rn.w; if (!w) return; prune(w.root, 1e9); for (var k in w.cells) dropBatch(w.cells[k]); w.world.props.forEach(function (p) { Rn.dropBitten(p); dropFrozen(p); }); Rn.w = null; };
 Rn.load = function (world) {
-Rn.free(); var w = Rn.w = { world: world, g: world.planet, root: node(9, 0, 0, 0), cells: {}, cl: [], n: 0, frame: 0 }; Rn.sun = null;
+Rn.free(); var w = Rn.w = { world: world, g: world.planet, root: node(12, 0, 0, 0), cells: {}, cl: [], n: 0, frame: 0 }; Rn.sun = null;
 world.props.forEach(function (p) { p.dyn = false; p.bat = null; p.cell = null; if (p.st !== 2) addToCell(w, p); });
 };
 function klass(p) { return G.clamp(Math.floor(Math.log(p.size / 0.2) / Math.LN2), 0, 8); }
@@ -3053,39 +3261,48 @@ if (p.bat && !p.dyn) { gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, p.bat.i); gl.buffe
 };
 Rn.unshade = function (p) { if (p.bat && p.so >= 0 && p.bat.j) { gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, p.bat.j); gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, p.so * 2, ZERO.subarray(0, 6)); p.so = -1; } };
 Rn.rebatch = function (p) { if (!Rn.w || p.dyn === false && p.bat) return; var c = p.cell, i = c ? c.list.indexOf(p) : -1; if (i >= 0) c.list.splice(i, 1); p.cell = null; addToCell(Rn.w, p); if (p.cell) { p.cell.dirty = true; } }; // neues Gebiet, falls es weit gefallen ist
-Rn.dropBitten = function (p) { if (p.gt) { gl.deleteTexture(p.gt); p.gt = null; } if (p.cm) { gl.deleteBuffer(p.cm.p); gl.deleteBuffer(p.cm.q); gl.deleteBuffer(p.cm.i); p.cm = null; } };
+function tile(q, px, W, X, Y) { var e = q.e, d = q.d, i = 0, z, y, x, o; for (z = 0; z < 9; z++) for (y = 0; y < 9; y++) { o = ((Y + ((z / 3) | 0) * 9 + y) * W + X + (z % 3) * 9) * 2; for (x = 0; x < 9; x++, i++, o += 2) { px[o] = e[i]; px[o + 1] = d[i]; } } }
+var TPX = new Uint8Array(27 * 27 * 2);
+function fineTex(p, f) {
+var N = f.S.length, C = 8, k, n = 0, all = !p.gt, W; while (C * C < N) C += 8; if (p.gt && p.gC < C) { gl.deleteTexture(p.gt); p.gt = null; all = true; } if (!p.gt) p.gC = C; C = p.gC; W = C * 27; if (!all) for (k in f.up) n++; if (n > 60) all = true;
+if (all) { var px = new Uint8Array(W * W * 2); for (k = 0; k < N; k++) if (f.S[k]) tile(f.S[k], px, W, (k % C) * 27, ((k / C) | 0) * 27); if (!p.gt) p.gt = tex(W, W, gl.LUMINANCE_ALPHA, px); else { gl.bindTexture(gl.TEXTURE_2D, p.gt); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, W, gl.LUMINANCE_ALPHA, gl.UNSIGNED_BYTE, px); } }
+else if (n) { gl.bindTexture(gl.TEXTURE_2D, p.gt); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); for (k in f.up) if (f.S[k]) { k = +k; tile(f.S[k], TPX, 27, 0, 0); gl.texSubImage2D(gl.TEXTURE_2D, 0, (k % C) * 27, ((k / C) | 0) * 27, 27, 27, gl.LUMINANCE_ALPHA, gl.UNSIGNED_BYTE, TPX); } } f.up = {};
+if (f.pgUp || !p.gq) { var b = new Uint8Array(f.pg.buffer), h = f.by * f.bz; if (!p.gq) { p.gq = tex(f.bx, h, gl.LUMINANCE_ALPHA, b); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); } else { gl.bindTexture(gl.TEXTURE_2D, p.gq); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, f.bx, h, gl.LUMINANCE_ALPHA, gl.UNSIGNED_BYTE, b); } f.pgUp = false; }
+}
+Rn.dropBitten = function (p) { p.gf = null; if (p.gq) { gl.deleteTexture(p.gq); p.gq = null; } if (p.gt) { gl.deleteTexture(p.gt); p.gt = null; } if (p.cm) { gl.deleteBuffer(p.cm.p); gl.deleteBuffer(p.cm.q); gl.deleteBuffer(p.cm.i); p.cm = null; } };
 function dropFrozen(p) { if (!p.fz) return; for (var k = 1; k < 3; k++) if (p.fz[k]) { var z = p.fz[k]; gl.deleteBuffer(z.a.v); gl.deleteBuffer(z.a.i); gl.deleteBuffer(z.p); gl.deleteBuffer(z.q); gl.deleteBuffer(z.i); } p.fz = null; }
 Rn.dropFrozen = dropFrozen;
 function frozen(p, lv, B) {
 lv = lv > 1 ? 2 : 1; if (p.fz && p.fz.of !== p.bz) dropFrozen(p); var F = p.fz || (p.fz = { of: p.bz }); F.t = time0(); if (F[lv]) return F[lv]; if (!B && Rn.frz-- <= 0) return F[3 - lv] || null;
-var m = G.frozenMesh(p.T, B || G.unpackBite(p, p.bz), lv > 1 ? G.farMesh(p.T) : G.midMesh(p.T)); return (F[lv] = { a: Rn.upload(m.skin), p: buf(gl.ARRAY_BUFFER, m.cut.pos), q: buf(gl.ARRAY_BUFFER, m.cut.nor), i: buf(gl.ELEMENT_ARRAY_BUFFER, m.cut.idx), n: m.cut.idx.length });
+B = B || G.unpackBite(p, p.bz); F.c = B.f ? B.f.c : B.g.c; var m = G.frozenMesh(p.T, B, lv > 1 ? G.farMesh(p.T) : G.midMesh(p.T)); return (F[lv] = { a: Rn.upload(m.skin), p: buf(gl.ARRAY_BUFFER, m.cut.pos), q: buf(gl.ARRAY_BUFFER, m.cut.nor), i: buf(gl.ELEMENT_ARRAY_BUFFER, m.cut.idx), n: m.cut.idx.length });
 }
 function time0() { return Rn.w ? Rn.w.frame : 0; }
 Rn.freeze = function (p, B) { Rn.dropBitten(p); if (p.bz && p.st !== 2) frozen(p, p.lv || 1, B); };
-function node(k, x, y, z) { var s = SZ[k]; return { k: k, x: x, y: y, z: z, c: [-768 + (x + 0.5) * s, -768 + (y + 0.5) * s, -768 + (z + 0.5) * s], st: 0, e: -1, m: null, p: null, kids: null, seen: 0, d: 0 }; }
+function node(k, x, y, z) { var s = SZ[k]; return { k: k, x: x, y: y, z: z, c: [-768 + (x + 0.5) * s, -768 + (y + 0.5) * s, -768 + (z + 0.5) * s], st: 0, e: -1, f: -1, m: null, p: null, kids: null, seen: 0, d: 0 }; }
 function delMesh(m) { if (m) { gl.deleteBuffer(m.v); gl.deleteBuffer(m.i); Rn.w.n--; } }
 function prune(n, before) { if (n.kids) { var keep = false; n.kids.forEach(function (c) { prune(c, before); if (c.seen >= before) keep = true; }); if (!keep) n.kids = null; } if (n.seen < before && n.st) { delMesh(n.m); delMesh(n.p); n.m = n.p = null; n.st = 0; } }
 function make(n) { var r = Rn.w.g.mesh(n.k, n.x, n.y, n.z); if (!r) return null; Rn.w.n++; return { v: buf(gl.ARRAY_BUFFER, r.v), i: buf(gl.ELEMENT_ARRAY_BUFFER, r.i), n: r.ni, d: r.dep0, o: r.o, h: r.h }; }
 function empty(n) { if (n.e < 0) n.e = Rn.w.g.surface(n.k, n.x, n.y, n.z) ? 0 : 1; return n.e === 1; }
 Rn.edited = function (b) { // Bereich wurde angebissen
 var w = Rn.w; if (!w) return; (function go(n) {
-var s = SZ[n.k], m = s / 16 * 2.2, a = s * 0.5 + m; if (n.c[0] - a > b[3] || n.c[0] + a < b[0] || n.c[1] - a > b[4] || n.c[1] + a < b[1] || n.c[2] - a > b[5] || n.c[2] + a < b[2]) return;
+var s = SZ[n.k], m = s / 16 * 2.2, a = s * 0.5 + m; if (n.c[0] - a > b[3] || n.c[0] + a < b[0] || n.c[1] - a > b[4] || n.c[1] + a < b[1] || n.c[2] - a > b[5] || n.c[2] + a < b[2]) return; n.f = -1;
 if (n.p) { delMesh(n.p); n.p = null; } if (n.e === 1) { n.e = -1; if (!empty(n)) n.st = 3; } else if (n.e === 0) { n.e = -1; empty(n); if (n.st === 1) n.st = 2; else if (n.e === 1 && n.st === 0) n.st = 0; } if (n.kids) n.kids.forEach(go);
 })(w.root);
 };
-Rn.regrid = function () { var w = Rn.w; if (!w) return; (function go(n) { if (n.p) { delMesh(n.p); n.p = null; } n.e = -1; if (n.st === 1) n.st = 2; if (n.kids) n.kids.forEach(go); })(w.root); };
-var draw = [], jobsE = [], jobsN = [], LF = 1.2, eyeN = [0, 0, 0], occR = 0, eyeL = 0, cullF = true;
+Rn.regrid = function () { var w = Rn.w; if (!w) return; (function go(n) { if (n.p) { delMesh(n.p); n.p = null; } n.e = n.f = -1; if (n.st === 1) n.st = 2; if (n.kids) n.kids.forEach(go); })(w.root); };
+var draw = [], jobsE = [], jobsN = [], LF = 1.2, LE = 1.2, LB = 0, eyeN = [0, 0, 0], occR = 0, eyeL = 0, cullF = true;
 function hidden(c, r) { // hinter dem Horizont?
 if (occR <= 0 || eyeL <= occR) return false; var l = Math.sqrt(c[0] * c[0] + c[1] * c[1] + c[2] * c[2]); if (l < r + 1) return false; var cs = (c[0] * eyeN[0] + c[1] * eyeN[1] + c[2] * eyeN[2]) / l, t = l + r;
 var a = Math.acos(occR / eyeL) + (t > occR ? Math.acos(occR / t) : 0) + Math.asin(Math.min(1, r / l)); return a < 3.14 && cs < Math.cos(a);
 }
+function split(n, L, d) { var s = SZ[n.k]; if (n.k > LB && d < LF * s) return true; if (n.k <= L || LB <= L || d >= LE * s) return false; if (n.f < 0) n.f = Rn.w.g.nearEdit(n.k, n.x, n.y, n.z) ? 1 : 0; return n.f === 1; }
 function visit(n, E, L, fr, vis) {
 if (empty(n)) { if (n.st === 2 || n.st === 3) { jobsE.push(n); if (n.m) draw.push(n); } return; }
 var s = SZ[n.k], h = s * 0.5, c = n.c, dx = Math.max(0, Math.abs(E[0] - c[0]) - h), dy = Math.max(0, Math.abs(E[1] - c[1]) - h), dz = Math.max(0, Math.abs(E[2] - c[2]) - h), d = Math.sqrt(dx * dx + dy * dy + dz * dz), i, k;
 if (d > h && hidden(c, s * 0.87)) return; n.seen = fr; n.d = d; if (vis) { var q = rel(c); if (!inside(q, s * 0.87)) vis = false; }
-if (n.k > L && d < LF * s) {
+if (split(n, L, d)) {
 if (!n.kids) { n.kids = []; for (i = 0; i < 8; i++) n.kids.push(node(n.k - 1, n.x * 2 + (i & 1), n.y * 2 + ((i >> 1) & 1), n.z * 2 + (i >> 2))); }
-var ok = true; for (i = 0; i < 8; i++) { k = n.kids[i]; k.seen = fr; if (!empty(k) && k.st === 0 && !(k.kids && ready(k))) { if (k.k > L && nd(k, E) < LF * SZ[k.k]) { if (!ready(k)) { want(k, E, L, fr, vis); ok = false; } } else { k.d = nd(k, E) + (vis ? 0 : s * 3); jobsN.push(k); ok = false; } } }
+var ok = true; for (i = 0; i < 8; i++) { k = n.kids[i]; k.seen = fr; if (!empty(k) && k.st === 0 && !(k.kids && ready(k))) { if (split(k, L, nd(k, E))) { if (!ready(k)) { want(k, E, L, fr, vis); ok = false; } } else { k.d = nd(k, E) + (vis ? 0 : s * 3); jobsN.push(k); ok = false; } } }
 if (ok || !n.m) { for (i = 0; i < 8; i++) visit(n.kids[i], E, L, fr, vis); return; } if (vis) draw.push(n); return;
 }
 if (n.st === 0) { n.d = d + (vis ? 0 : s * 3); jobsN.push(n); if (n.kids) for (i = 0; i < 8; i++) if (n.kids[i].m) { n.kids[i].seen = fr; if (vis) draw.push(n.kids[i]); } return; }
@@ -3094,7 +3311,7 @@ if (n.st > 1) jobsE.push(n); if (vis && n.m) draw.push(n);
 function nd(n, E) { var h = SZ[n.k] * 0.5, c = n.c, dx = Math.max(0, Math.abs(E[0] - c[0]) - h), dy = Math.max(0, Math.abs(E[1] - c[1]) - h), dz = Math.max(0, Math.abs(E[2] - c[2]) - h); return Math.sqrt(dx * dx + dy * dy + dz * dz); }
 function ready(n) { if (n.e === 1 || n.st > 0) return true; if (!n.kids) return false; for (var i = 0; i < 8; i++) { var k = n.kids[i]; if (!empty(k) && !ready(k)) return false; } return true; }
 function want(n, E, L, fr, vis) { // tief verschachtelte Würfel direkt anfordern statt Stufe für Stufe
-if (empty(n)) return; n.seen = fr; if (n.k > L && nd(n, E) < LF * SZ[n.k]) { if (!n.kids) { n.kids = []; for (var i = 0; i < 8; i++) n.kids.push(node(n.k - 1, n.x * 2 + (i & 1), n.y * 2 + ((i >> 1) & 1), n.z * 2 + (i >> 2))); } for (i = 0; i < 8; i++) want(n.kids[i], E, L, fr, vis); } else if (n.st === 0) { n.d = nd(n, E) + (vis ? 0 : SZ[n.k] * 3); jobsN.push(n); }
+if (empty(n)) return; n.seen = fr; if (split(n, L, nd(n, E))) { if (!n.kids) { n.kids = []; for (var i = 0; i < 8; i++) n.kids.push(node(n.k - 1, n.x * 2 + (i & 1), n.y * 2 + ((i >> 1) & 1), n.z * 2 + (i >> 2))); } for (i = 0; i < 8; i++) want(n.kids[i], E, L, fr, vis); } else if (n.st === 0) { n.d = nd(n, E) + (vis ? 0 : SZ[n.k] * 3); jobsN.push(n); }
 }
 var now = typeof performance !== 'undefined' && performance.now ? function () { return performance.now(); } : Date.now;
 function build(ms, all) { // Netze in kleinen Portionen neu bauen; Bissen erscheinen erst, wenn alle Teile fertig sind
@@ -3111,17 +3328,17 @@ Rn.stats = { tris: 0, draws: 0 };
 function el(n) { gl.drawElements(gl.TRIANGLES, n, gl.UNSIGNED_SHORT, 0); Rn.stats.tris += n / 3; Rn.stats.draws++; }
 function lookOf(world, sp) { var L = world.look, M = function (a, b) { return [a[0] + (b[0] - a[0]) * sp, a[1] + (b[1] - a[1]) * sp, a[2] + (b[2] - a[2]) * sp]; }; L.sunC = M([0.86, 0.78, 0.65], [0.92, 0.86, 0.78]); L.skyC = M([0.60, 0.67, 0.80], [0.60, 0.60, 0.78]); L.gndC = M([0.56, 0.50, 0.46], [0.42, 0.36, 0.44]); L.fogC = M(v3(L.fog), v3(L.space[1])); var fd = Math.min(1, sp * 1.5) * (1 - sp); L.fogC = [L.fogC[0] * (1 - 0.6 * fd), L.fogC[1] * (1 - 0.3 * fd), L.fogC[2] * (1 + 0.1 * fd)]; return L; }
 Rn.frame = function (f) {
-var w = Rn.w, g = w.g, i, u, s, p, k, d, dx, dy, dz, e = f.eye, fr = ++w.frame, LV = Math.pow(2, g.L); Rn.stats.tris = Rn.stats.draws = 0; f.L = lookOf(w.world, f.space);
+var w = Rn.w, g = w.g, i, u, s, p, k, d, dx, dy, dz, e = f.eye, fr = ++w.frame, LB = g.Lb, LV = Math.pow(2, g.Lb - g.FINE), LC = Math.pow(2, g.L - g.FINE); Rn.stats.tris = Rn.stats.draws = 0; f.L = lookOf(w.world, f.space);
 var U = f.up, S0 = Rn.sun || G.norm(G.cross(U, Math.abs(U[1]) < 0.9 ? [0.2, 1, 0.1] : [1, 0, 0])), dt = G.dot(S0, U); S0 = Rn.sun = G.norm([S0[0] - U[0] * dt, S0[1] - U[1] * dt, S0[2] - U[2] * dt]); f.sun = G.norm([U[0] * 0.78 + S0[0] * 0.62, U[1] * 0.78 + S0[1] * 0.62, U[2] * 0.78 + S0[2] * 0.62]);
 eyeL = Math.sqrt(G.dot(e, e)); eyeN = [e[0] / eyeL, e[1] / eyeL, e[2] / eyeL]; EY = e; occR = f.eaten < 0.012 ? 626 * (1 - G.smooth(0.0008, 0.012, f.eaten) * 0.6) : 0;
 var hz = Math.sqrt(Math.max(1, 2 * 640 * Math.max(f.size, 1))), far = eyeL + 860; f.fog = [hz * 1.3 + 14, (1 - f.space) / (hz * 4 + 90)];
 gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight); gl.depthMask(true); gl.disable(gl.BLEND);
 G.persp(proj, f.fov, f.asp, f.near, far); G.viewFrom(view, f.R, f.U, f.F, [0, 0, 0]); G.mul(vp, proj, view); frustum(vp); gl.clear(gl.DEPTH_BUFFER_BIT);
-draw.length = jobsE.length = jobsN.length = 0; LF = f.q.lod; if (!g.gone) visit(w.root, e, g.L, fr, true); Rn.todo = build(f.q.ms, f.all); if (f.all && Rn.todo) { for (i = 0; i < 9 && Rn.todo; i++) { draw.length = jobsE.length = jobsN.length = 0; visit(w.root, e, g.L, fr, true); Rn.todo = build(1e9, true); } draw.length = 0; visit(w.root, e, g.L, fr, true); }
+draw.length = jobsE.length = jobsN.length = 0; LF = f.q.lod; LE = LF + (Math.max(LF * 2.4, 3.6) - LF) * Math.min(1, (LB - g.L) / 2); if (!g.gone) visit(w.root, e, g.L, fr, true); Rn.todo = build(f.q.ms, f.all); if (f.all && Rn.todo) { for (i = 0; i < 9 && Rn.todo; i++) { draw.length = jobsE.length = jobsN.length = 0; visit(w.root, e, g.L, fr, true); Rn.todo = build(1e9, true); } draw.length = 0; visit(w.root, e, g.L, fr, true); }
 if (fr % 240 === 0) prune(w.root, fr - 400);
 s = S.ground; common(s, f); u = s.u; gl.uniform3fv(u.uCream, v3(f.L.cream)); gl.uniform1f(u.uT, f.t); tx(u.uNoise, 0, Rn.noise);
-var per = 0.42 * LV, det = 0.09 / LV; draw.sort(function (a, b) { return a.d - b.d; });
-for (i = 0; i < draw.length; i++) { var m = draw[i].m; if (!m) continue; var o = m.o, h = m.h; gl.uniform4f(u.uO, o[0] - e[0], o[1] - e[1], o[2] - e[2], h); gl.uniform4f(u.uQ, (o[0] * det) % 10, (o[1] * det) % 10, (o[2] * det) % 10, det); gl.uniform4f(u.uD, m.d, 1 / Math.max(0.055 * LV, h * 0.3), (m.d / per) % 1, 1 / per); gl.bindBuffer(gl.ARRAY_BUFFER, m.v); gl.vertexAttribPointer(0, 4, gl.SHORT, false, 20, 0); gl.vertexAttribPointer(1, 4, gl.BYTE, true, 20, 8); gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, 20, 12); gl.vertexAttribPointer(3, 4, gl.UNSIGNED_BYTE, true, 20, 16); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.i); el(m.n); }
+var per = 0.42 * LC * (LC < LV ? 0.6 : 1), det = 0.09 / LV; gl.uniform1f(u.uZ, LV / LC); draw.sort(function (a, b) { return a.d - b.d; });
+for (i = 0; i < draw.length; i++) { var m = draw[i].m; if (!m) continue; var o = m.o, h = m.h; gl.uniform4f(u.uO, o[0] - e[0], o[1] - e[1], o[2] - e[2], h); gl.uniform4f(u.uQ, (o[0] * det) % 10, (o[1] * det) % 10, (o[2] * det) % 10, det); gl.uniform4f(u.uD, m.d, 1 / Math.max(0.055 * LC * (LC < LV ? 1.2 : 1), h * (h < LV * 0.16 ? 0.09 : 0.3)), (m.d / per) % 1, 1 / per); gl.bindBuffer(gl.ARRAY_BUFFER, m.v); gl.vertexAttribPointer(0, 4, gl.SHORT, false, 20, 0); gl.vertexAttribPointer(1, 4, gl.BYTE, true, 20, 8); gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, 20, 12); gl.vertexAttribPointer(3, 4, gl.UNSIGNED_BYTE, true, 20, 16); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.i); el(m.n); }
 Rn.stats.ground = Rn.stats.tris; Rn.stats.chunks = draw.length;
 var show = [], nc = [], C, rb = f.all ? 1e9 : 1, bt = now(); for (i = 0; i < w.cl.length; i++) { C = w.cl[i]; if (!C.list.length || C.top < f.size * 0.02) { if (C.bat) dropBatch(C); continue; } dx = C.c[0] - e[0]; dy = C.c[1] - e[1]; dz = C.c[2] - e[2]; d = Math.sqrt(dx * dx + dy * dy + dz * dz) - C.r; if (d > C.top * f.q.vis) { if (C.bat && fr - C.seen > 500) dropBatch(C); continue; } if (d > 0 && hidden(C.c, C.r)) continue; C.d = d; C.seen = fr; if (d < C.top * f.q.near) nc.push(C); C.want = d > C.top * f.q.mini * (C.far ? 0.9 : 1.1); if (inside(rel(C.c), C.r)) show.push(C); else if (!C.bat) { C.d += 400; show.push(C); } }
 show.sort(function (a, b) { return a.d - b.d; }); for (i = 0; i < show.length; i++) { C = show[i]; if ((!C.bat || C.want !== C.far || (C.dirty && f.t > C.t)) && (rb > 0 || now() - bt < f.q.ms * 0.4)) { rb--; buildBatch(C); } } Rn.todoB = 0; if (f.all || !(fr % 8)) pickNear(nc, f);
@@ -3134,16 +3351,18 @@ for (i = 0; i < NR.length; i++) { p = NR[i]; if (p.nr && p.st === 0 && !p.dyn &&
 Rn.frz = f.all ? 400 : 2; var cz, act = [], lvl = function (p, d) { d = d / p.size - 1; return d > f.q.near ? 2 : d > f.q.full ? 1 : 0; };
 for (i = 0; i < w.world.props.length; i++) { p = w.world.props[i]; if (p.fz && !((fr + i) & 63) && fr - p.fz.t > 1500) dropFrozen(p); if (p.st === 2 || !p.dyn || p.size < f.size * 0.015) continue; dx = p.cen[0] - e[0]; dy = p.cen[1] - e[1]; dz = p.cen[2] - e[2]; d = Math.sqrt(dx * dx + dy * dy + dz * dz); if (d > p.size * 90 || !inside(rel(p.cen), p.size * 1.8)) continue; if (p.bit) { if (p.fz && p.bit.z !== p.fz.of) dropFrozen(p); p.lv = lvl(p, d * 0.6); act.push(p); continue; } if (p.bz) { p.lv = lvl(p, d); if (frozen(p, p.lv)) act.push(p); continue; } if (p.buried && !p.fall && !p.free) { if (fr % 20 === p.i % 20) p.free = g.dens(p.cen[0] + p.up[0] * p.size, p.cen[1] + p.up[1] * p.size, p.cen[2] + p.up[2] * p.size) < p.size * 0.5; if (!p.free) continue; } one(p.T, G.model(tmp, p.R, p.s, p.p), p.c1, p.c2, p.cherry || (p.buried && !G.game.found[p.fl.id]) ? 0.12 + 0.12 * Math.sin(f.t * 5) : 0, lvl(p, d)); }
 if (act.length) {
-for (var pass = 0; pass < 2; pass++) {
-s = pass ? S.cut : S.skin; common(s, f); u = s.u; if (pass) tx(u.uNoise, 0, Rn.noise); else patTex(u);
+for (var ps = 0; ps < 4; ps++) {
+var pass = ps >> 1, fi = ps & 1; for (i = k = 0; i < act.length; i++) if (!!(act[i].bit && act[i].bit.f) === !!fi) k++; if (!k) continue;
+s = pass ? fi ? S.cutF : S.cut : fi ? S.skinF : S.skin; common(s, f); u = s.u; if (pass) tx(u.uNoise, 0, Rn.noise); else patTex(u);
 for (i = 0; i < act.length; i++) {
-p = act[i]; var B = p.bit || ICE, gr = p.bit ? B.g : G.typeGrid(p.T), Z = p.bit ? null : p.fz[p.lv > 1 ? 2 : 1] || p.fz[1] || p.fz[2];
+p = act[i]; var B = p.bit || ICE, f9 = p.bit && p.bit.f; if (!!f9 !== !!fi) continue; if (p.gf !== (f9 || null)) { Rn.dropBitten(p); p.gf = f9 || null; } var gr = p.bit ? B.g : G.typeGrid(p.T), Z = p.bit ? null : p.fz[p.lv > 1 ? 2 : 1] || p.fz[1] || p.fz[2];
 if (Z && !p.gt) { if (!Rn.ice) Rn.ice = tex(1, 1, gl.LUMINANCE_ALPHA, new Uint8Array([0, 0])); }
-if (!Z && !pass && (B.dirty || !p.gt)) { var px = B.atlas(); gl.activeTexture(gl.TEXTURE3); if (!p.gt) p.gt = tex(B.tw, B.th, gl.LUMINANCE_ALPHA, px); else { gl.bindTexture(gl.TEXTURE_2D, p.gt); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, B.tw, B.th, gl.LUMINANCE_ALPHA, gl.UNSIGNED_BYTE, px); } B.dirty = false; }
-if (!Z && pass && (B.meshDirty || !p.cm)) { var m = B.build(); if (!p.cm) p.cm = { p: gl.createBuffer(), q: gl.createBuffer(), i: gl.createBuffer() }; gl.bindBuffer(gl.ARRAY_BUFFER, p.cm.p); gl.bufferData(gl.ARRAY_BUFFER, m.pos, gl.DYNAMIC_DRAW); gl.bindBuffer(gl.ARRAY_BUFFER, p.cm.q); gl.bufferData(gl.ARRAY_BUFFER, m.nor, gl.DYNAMIC_DRAW); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, p.cm.i); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.idx, gl.DYNAMIC_DRAW); p.cm.n = m.idx.length; }
-var fl = p.fl.c; gl.uniformMatrix4fv(u.uM, false, G.model(tmp, p.R, p.s, p.p)); tx(u.uGrid, 3, Z ? Rn.ice : p.gt); gl.uniform4f(u.uG0, gr.ox, gr.oy, gr.oz, gr.c); gl.uniform4f(u.uG1, Z ? 1 : gr.nx, Z ? 1 : gr.ny, Z ? 1 : gr.nz, B.cols); gl.uniform4f(u.uG2, 1 / B.tw, 1 / B.th, 0, 0); gl.uniform3fv(u.uSp, v3(fl[0]));
+if (f9) { if (!pass && (B.dirty || !p.gt)) { gl.activeTexture(gl.TEXTURE3); fineTex(p, f9); B.dirty = false; } }
+else if (!Z && !pass && (B.dirty || !p.gt)) { var px = B.atlas(); gl.activeTexture(gl.TEXTURE3); if (!p.gt) p.gt = tex(B.tw, B.th, gl.LUMINANCE_ALPHA, px); else { gl.bindTexture(gl.TEXTURE_2D, p.gt); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, B.tw, B.th, gl.LUMINANCE_ALPHA, gl.UNSIGNED_BYTE, px); } B.dirty = false; }
+if (!Z && pass && (B.meshDirty || !p.cm)) { var m = B.build(); B.meshDirty = false; if (!p.cm) p.cm = { p: gl.createBuffer(), q: gl.createBuffer(), i: gl.createBuffer() }; gl.bindBuffer(gl.ARRAY_BUFFER, p.cm.p); gl.bufferData(gl.ARRAY_BUFFER, m.pos, gl.DYNAMIC_DRAW); gl.bindBuffer(gl.ARRAY_BUFFER, p.cm.q); gl.bufferData(gl.ARRAY_BUFFER, m.nor, gl.DYNAMIC_DRAW); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, p.cm.i); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.idx, gl.DYNAMIC_DRAW); p.cm.n = m.idx.length; }
+var fl = p.fl.c; gl.uniformMatrix4fv(u.uM, false, G.model(tmp, p.R, p.s, p.p)); tx(u.uGrid, 3, Z ? Rn.ice : p.gt); if (f9) { tx(u.uPage, 4, p.gq); gl.uniform4f(u.uG0, gr.ox, gr.oy, gr.oz, f9.c); gl.uniform4f(u.uG1, f9.nx, f9.ny, f9.nz, f9.by); gl.uniform4f(u.uG2, 1 / f9.bx, 1 / (f9.by * f9.bz), p.gC, 1 / (p.gC * 27)); } else { gl.uniform4f(u.uG0, gr.ox, gr.oy, gr.oz, gr.c); gl.uniform4f(u.uG1, Z ? 1 : gr.nx, Z ? 1 : gr.ny, Z ? 1 : gr.nz, B.cols); gl.uniform4f(u.uG2, 1 / B.tw, 1 / B.th, 0, 0); } gl.uniform3fv(u.uSp, v3(fl[0]));
 if (!pass) { var vz = Z ? Z.a : typeVbo(p.T, p.lv); bindProp(vz); gl.uniform3f(u.uT1, p.c1[0] / 255, p.c1[1] / 255, p.c1[2] / 255); gl.uniform3f(u.uT2, p.c2[0] / 255, p.c2[1] / 255, p.c2[2] / 255); gl.disable(gl.CULL_FACE); if (vz.n) el(vz.n); gl.enable(gl.CULL_FACE); }
-else if (cz = Z || p.cm, cz.n) { gl.uniform3fv(u.uCr, v3(fl[1])); gl.uniform3fv(u.uDt, v3(fl[2])); gl.uniform1f(u.uPer, Math.max(gr.c * 3.2, 0.42 / p.s)); gl.disable(gl.CULL_FACE); gl.bindBuffer(gl.ARRAY_BUFFER, cz.p); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0); gl.bindBuffer(gl.ARRAY_BUFFER, cz.q); gl.vertexAttribPointer(1, 4, gl.BYTE, true, 0, 0); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, cz.i); el(cz.n); gl.enable(gl.CULL_FACE); }
+else if (cz = Z || p.cm, cz.n) { gl.uniform3fv(u.uCr, v3(fl[1])); gl.uniform3fv(u.uDt, v3(fl[2])); var cc = f9 ? f9.c : Z ? p.fz.c || gr.c : gr.c; gl.uniform1f(u.uPer, Math.max(cc * 3.2, Math.min(0.42 / p.s, cc * 6))); gl.disable(gl.CULL_FACE); gl.bindBuffer(gl.ARRAY_BUFFER, cz.p); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0); gl.bindBuffer(gl.ARRAY_BUFFER, cz.q); gl.vertexAttribPointer(1, 4, gl.BYTE, true, 0, 0); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, cz.i); el(cz.n); gl.enable(gl.CULL_FACE); }
 }
 }
 }
@@ -3281,7 +3500,7 @@ var id = G.TOOLS[Math.max(0, cur)].id, p = game.biting ? game.phase : 0, q = pos
 var x = (0.47 + q[1]) * k + Math.sin(bob) * 0.014 * mv - sway[0], y = -0.425 - Math.abs(Math.cos(bob)) * 0.018 * mv + idle + q[2] + sway[1] - drop, z = -1.12 + q[3];
 var R = G.rot3(0.42 + q[4] - sway[0], -0.98 + q[5], 0.14 + q[6]), S = 0.60 * G.clamp(asp / 1.15, 0.62, 1), c = C[id], out = [];
 G.model(M1, R, S, [x, y, z]); out.push({ v: get('hand'), m: M1, cull: false }); out.push({ v: get(id), m: M1, tool: true });
-var B = [x + (R[1] * c[0] + R[2] * c[1]) * S, y + (R[4] * c[0] + R[5] * c[1]) * S, z + (R[7] * c[0] + R[8] * c[1]) * S], s = c[2] * S * 1.38, U = G.norm([R[2] * 0.55, R[5] * 0.55 + 0.45, R[8] * 0.55]), F = [R[1], R[4], R[7]], d = G.dot(F, U), Z = G.norm([F[0] - U[0] * d, F[1] - U[1] * d, F[2] - U[2] * d]), X = G.cross(U, Z), cut = G.BITE.at, v, a;
+var B = [x + (R[1] * c[0] + R[2] * c[1]) * S, y + (R[4] * c[0] + R[5] * c[1]) * S, z + (R[7] * c[0] + R[8] * c[1]) * S], s = c[2] * S * (0.80 + 0.58 * G.clamp((G.biteAt(game.P) - 0.15) / 0.5, 0, 1)), U = G.norm([R[2] * 0.55, R[5] * 0.55 + 0.45, R[8] * 0.55]), F = [R[1], R[4], R[7]], d = G.dot(F, U), Z = G.norm([F[0] - U[0] * d, F[1] - U[1] * d, F[2] - U[2] * d]), X = G.cross(U, Z), cut = G.BITE.at, v, a;
 if (heap && pp < 0.46 && p >= 0.46) { W.vx += (heap.a % 1 - 0.5) * 9; W.vz -= 4.5; W.vs -= 3.5; } // kleiner Ruck, wenn der Löffel oben ankommt
 if (dt > 0) { v = bowl ? [0, 1, 2].map(function (i) { return (B[i] - bowl[i]) / dt; }) : [0, 0, 0]; a = [0, 1, 2].map(function (i) { return (v[i] - bv[i]) / dt; }); wobble(a, dt, X, U, Z, s); bv = v; } bowl = B;
 if (heap && p < pp && p < cut) heap = null; // neuer Durchgang
@@ -3645,7 +3864,8 @@ function tend(e) { A.start(); for (var i = 0; i < e.changedTouches.length; i++) 
 window.addEventListener('touchend', tend); window.addEventListener('touchcancel', tend);
 function read() { if (!U.touch) { var x = 0, z = 0; for (var k in MOVE) if (keys[k]) { x += MOVE[k][0]; z += MOVE[k][1]; } inp.mx = G.clamp(x, -1, 1); inp.mz = G.clamp(z, -1, 1); inp.sprint = !!(keys.ShiftLeft || keys.ShiftRight); } inp.eat = mouse || !!keys.KeyE || eatId !== null; inp.jump = !!keys.Space || jumpId !== null; }
 function crumb(p, v, c, s, life) { if (parts.length >= Q[ql].dots) parts.shift(); parts.push({ p: p, v: v, c: c, s: s, l: life, m: life }); }
-function burst(c, f, n, pw) { var e = g.pl.eye, u = g.pl.up, col = f.c.map(G.rgb); for (var i = 0; i < n; i++) { var d = [Math.random() * 2 - 1, Math.random() * 2 - 1, Math.random() * 2 - 1], w = (0.6 + Math.random()) * pw * e; crumb([c[0] + d[0] * e * 0.08, c[1] + d[1] * e * 0.08, c[2] + d[2] * e * 0.08], [d[0] * w + u[0] * w * 1.5, d[1] * w + u[1] * w * 1.5, d[2] * w + u[2] * w * 1.5], col[i % 3], e * (0.012 + Math.random() * 0.026), 0.5 + Math.random() * 0.5); } }
+function burst(c, f, n, pw) { var e = g.pl.eye * G.clamp(0.25 + 0.75 * G.biteAt(g.P) / 0.66, 0.3, 1), // kleine Happen, kleine Krümel
+u = g.pl.up, col = f.c.map(G.rgb); for (var i = 0; i < n; i++) { var d = [Math.random() * 2 - 1, Math.random() * 2 - 1, Math.random() * 2 - 1], w = (0.6 + Math.random()) * pw * e; crumb([c[0] + d[0] * e * 0.08, c[1] + d[1] * e * 0.08, c[2] + d[2] * e * 0.08], [d[0] * w + u[0] * w * 1.5, d[1] * w + u[1] * w * 1.5, d[2] * w + u[2] * w * 1.5], col[i % 3], e * (0.012 + Math.random() * 0.026), 0.5 + Math.random() * 0.5); } }
 function confetti(n) { var o = g.eyePos(), v = g.view(), u = g.pl.up, e = g.pl.eye, cs = [[255, 79, 134], [86, 220, 174], [255, 212, 71], [255, 246, 230], [193, 123, 255]]; for (var i = 0; i < n; i++) { var q = e * 1.6, r = [Math.random() - 0.5, Math.random() - 0.2, Math.random() - 0.5]; crumb([o[0] + v[0] * q + r[0] * e, o[1] + v[1] * q + r[1] * e, o[2] + v[2] * q + r[2] * e], [(r[0] + u[0] * 0.9) * e * 1.4, (r[1] + u[1] * 0.9) * e * 1.4, (r[2] + u[2] * 0.9) * e * 1.4], cs[i % 5], e * 0.028, 1 + Math.random() * 0.6); } }
 function gone(p) { if (p.bat || !p.dyn) R.unbatch(p); if (p.bit || p.gt) R.dropBitten(p); R.dropFrozen(p); if (p.st === 2) { p.bit = p.bz = null; } }
 function events() {
@@ -3724,7 +3944,7 @@ saveT -= dt; if (saveT <= 0 && dirty && state === 'play' && !g.biting) { saveT =
 var TEST = noLock;
 function visible() { if (TEST) return; if (document.hidden) { save(); release(); A.suspend(true); if (state === 'play') panel('pause'); } else { A.suspend(false); last = 0; } }
 document.addEventListener('visibilitychange', visible); window.addEventListener('pagehide', function () { save(); }); window.addEventListener('blur', function () { keys = {}; mouse = false; steer[0] = steer[1] = 0; }); window.addEventListener('resize', size); window.addEventListener('orientationchange', function () { setTimeout(function () { size(); U.fit(); }, 250); });
-cv.addEventListener('webglcontextlost', function (e) { e.preventDefault(); lost = true; }); cv.addEventListener('webglcontextrestored', function () { R.w = null; g.world.props.forEach(function (p) { p.gt = p.cm = p.bat = p.fz = null; if (p.bit) p.bit.dirty = p.bit.meshDirty = true; }); R.setup(); V.reset(); R.load(g.world); fresh = true; lost = false; last = 0; });
+cv.addEventListener('webglcontextlost', function (e) { e.preventDefault(); lost = true; }); cv.addEventListener('webglcontextrestored', function () { R.w = null; g.world.props.forEach(function (p) { p.gt = p.gq = p.gf = p.cm = p.bat = p.fz = null; if (p.bit) p.bit.dirty = p.bit.meshDirty = true; }); R.setup(); V.reset(); R.load(g.world); fresh = true; lost = false; last = 0; });
 function boot() {
 var d = SDK.load(); if (d) for (var k in set) if (d.set && d.set[k] !== undefined) set[k] = d.set[k];
 set.lang = G.lang = set.lang || (/^de/i.test(SDK.locale()) ? 'de' : 'en'); document.documentElement.lang = G.lang; document.title = G.TITLE; A.sfx = set.sfx; A.mus = set.mus; U.init(act); if (/mobile|tablet/.test(SDK.device() || '')) U.setTouch(true); U.fade(true, '', G.TITLE, G.t('loading'));
