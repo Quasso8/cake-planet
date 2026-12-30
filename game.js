@@ -2058,10 +2058,11 @@ step++; nextT += b;
 'use strict';
 var KEY = 'cakeplanet_save_v1', sdk = null, playing = false, S = G.SDK = { ads: false };
 S.init = function (cb) {
-var h = location.hostname, local = !h || h === 'localhost' || h === '127.0.0.1', done = false; function fin() { if (!done) { done = true; cb(); } }
+var h = location.hostname, local = !h || h === 'localhost' || h === '127.0.0.1' || /\.github\.io$/.test(h), done = false; // eigene Seite: dort antwortet das SDK nicht, nicht darauf warten
+function fin() { if (!done) { done = true; cb(); } }
 if (local && location.search.indexOf('useLocalSdk=true') < 0) return fin();
 setTimeout(fin, 4000); var s = document.createElement('script'); s.src = 'https://sdk.crazygames.com/crazygames-sdk-v3.js'; s.onerror = fin;
-s.onload = function () { try { var q = window.CrazyGames.SDK; q.init().then(function () { if (q.environment === 'disabled') return fin(); sdk = q; S.ads = true; try { sdk.game.loadingStart(); G.A.ext = !!sdk.game.settings.muteAudio; sdk.game.addSettingsChangeListener(function (n) { G.A.ext = !!n.muteAudio; G.A.apply(); }); } catch (e) { /* egal */ } fin(); }, fin); } catch (e) { fin(); } }; document.head.appendChild(s);
+s.onload = function () { try { var q = window.CrazyGames.SDK; q.init().then(function () { if (done || q.environment === 'disabled') return fin(); sdk = q; S.ads = true; try { sdk.game.loadingStart(); G.A.ext = !!sdk.game.settings.muteAudio; sdk.game.addSettingsChangeListener(function (n) { G.A.ext = !!n.muteAudio; G.A.apply(); }); } catch (e) { /* egal */ } fin(); }, fin); } catch (e) { fin(); } }; document.head.appendChild(s);
 };
 function call(f) { try { if (sdk) f(sdk); } catch (e) { /* SDK darf das Spiel nie stoppen */ } }
 S.locale = function () { try { return sdk && sdk.user && sdk.user.systemInfo && sdk.user.systemInfo.locale || navigator.language || 'en'; } catch (e) { return 'en'; } };
@@ -2120,7 +2121,7 @@ el.addEventListener('click', function (e) { var b = e.target; while (b && b !== 
 el.addEventListener('input', function (e) { var k = e.target.getAttribute('data-set'); if (k) act('set', [k, +e.target.value]); });
 window.addEventListener('resize', U.fit); U.build();
 };
-U.fit = function () { var w = window.innerWidth, h = window.innerHeight, s = G.clamp(Math.min(w / 62, h / 34.500), 11.5, 24); if (w < h) s = G.clamp(w / 30, 11.5, 22); $.ui.style.fontSize = s.toFixed(2) + 'px'; $.ui.classList.toggle('sm', w / s < 60); };
+U.fit = function () { if (!U.$) return; var w = window.innerWidth, h = window.innerHeight, s = G.clamp(Math.min(w / 62, h / 34.500), 11.5, 24); if (w < h) s = G.clamp(w / 30, 11.5, 22); $.ui.style.fontSize = s.toFixed(2) + 'px'; $.ui.classList.toggle('sm', w / s < 60); };
 U.build = function () {
 last = {}; ptId = ''; $.ui.innerHTML =
 '<div id="hud" class="hide"><div id="edge" class="edge hide"></div><div class="size"><b id="sz" class="num"></b><div class="kc num" id="kc"></div><div class="bar"><i id="gb"></i></div><small id="gl"></small></div>' +
@@ -2283,7 +2284,7 @@ function begin(game) { G.game = game; V.equip(game.tool); }
 var MOVE = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] }, TAB = { KeyU: 'upgrades', KeyT: 'tools', KeyB: 'book', KeyM: 'map', KeyP: 'pause' };
 var OLD = { 87: 'KeyW', 65: 'KeyA', 83: 'KeyS', 68: 'KeyD', 38: 'ArrowUp', 40: 'ArrowDown', 37: 'ArrowLeft', 39: 'ArrowRight', 32: 'Space', 16: 'ShiftLeft', 69: 'KeyE', 81: 'KeyQ', 85: 'KeyU', 84: 'KeyT', 66: 'KeyB', 77: 'KeyM', 80: 'KeyP', 71: 'KeyG', 78: 'KeyN', 27: 'Escape', 13: 'Enter' };
 window.addEventListener('keydown', function (e) {
-var c = e.code || OLD[e.keyCode]; if (e.ctrlKey || e.metaKey || e.altKey) return; if (MOVE[c] || c === 'Space') e.preventDefault(); if (e.repeat) return; A.start();
+if (!g) return; var c = e.code || OLD[e.keyCode]; if (e.ctrlKey || e.metaKey || e.altKey) return; if (MOVE[c] || c === 'Space') e.preventDefault(); if (e.repeat) return; A.start();
 if (state === 'title') { if (c === 'Space' || c === 'Enter') play(); return; } if (c === 'Escape') { if (U.open) play(); else if (!locked) panel('pause'); return; } if (TAB[c]) return panel(TAB[c]); if (c === 'KeyN') { A.muted = !A.muted; A.apply(); return; }
 if (state !== 'play') return; keys[c] = true; if (c === 'KeyQ') g.setTool((g.tool + g.toolCount() - 1) % g.toolCount()); if (/^Digit[1-9]$/.test(c)) g.setTool(+c.charAt(5) - 1);
 });
@@ -2304,7 +2305,7 @@ document.getElementById('ui').addEventListener('click', function (e) { if (state
 var pad = { id: null, x: 0, y: 0 }, eatId = null, jumpId = null, look = {};
 function touchOn() { if (!U.touch) { U.setTouch(true); unlock(); } A.start(); }
 window.addEventListener('touchstart', function (e) {
-touchOn(); if (state !== 'play') return; var W = window.innerWidth;
+if (!g) return; touchOn(); if (state !== 'play') return; var W = window.innerWidth;
 for (var i = 0; i < e.changedTouches.length; i++) {
 var T = e.changedTouches[i], el = T.target, b = el; while (b && b.id !== 'tEat' && b.id !== 'tJump' && b.tagName !== 'BUTTON' && b !== document.body) b = b.parentNode; b = b && b.id;
 if (b === 'tEat') { eatId = T.identifier; look[T.identifier] = [T.clientX, T.clientY]; e.preventDefault(); } else if (b === 'tJump') { jumpId = T.identifier; e.preventDefault(); }
