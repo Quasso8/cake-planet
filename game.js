@@ -2243,7 +2243,7 @@ if (sv) {
 g.load(sv.g); var e = sv.e || ''; for (k = 0; k < w.props.length; k++) if ((parseInt(e.charAt(k >> 2) || '0', 16) >> (k & 3)) & 1) w.props[k].st = 2; if (sv.o) this.loadProps(sv.o);
 if (sv.p) { pl.p = sv.p.slice(0, 3); pl.up = G.norm(pl.p); pl.fw = sv.p.slice(3, 6); pl.fly = !!sv.p[6]; } w.props.forEach(function (p) { if (p.st === 0 && !p.fixed && !p.moved) { var h = g.h * 0.4; if (g.dens(p.p[0] - p.up[0] * h, p.p[1] - p.up[1] * h, p.p[2] - p.up[2] * h) < 0) self.settle(p, true); } });
 }
-this.fitGrid(); this.refreshNear(); this.nearT = 0; if (sv) { this.wakeBest(); this.rewake(); } this.pointsSeen = this.points(); this.toolsSeen = this.toolCount(); this.tierSeen = this.tier; this.mile = Math.floor(g.fraction() / G.MILE.step + 1e-6); this.orient(1);
+this.fitGrid(); this.refreshNear(); this.nearT = 0; if (sv) { this.wakeBest(); this.rewake(); this.untangle(); } this.pointsSeen = this.points(); this.toolsSeen = this.toolCount(); this.tierSeen = this.tier; this.mile = Math.floor(g.fraction() / G.MILE.step + 1e-6); this.orient(1);
 };
 P.fitGrid = function () { var g = this.world.planet, k = G.gridK || 4.8, n = 0; while (this.pl.eye > k * Math.pow(2, g.L) && g.L < 6) { g.coarsen(); n++; } if (n) this.emit('regrid'); return n; };
 P.grow = function () { this.P = G.progAt(this.total); this.tier = Math.min(4, Math.floor(this.P)); this.eyeT = G.eyeAt(this.P); };
@@ -2268,7 +2268,7 @@ P.toLocal = function (pr, c) { var x = (c[0] - pr.p[0]) / pr.s, y = (c[1] - pr.p
 P.gap = function (p, max) { var s = 0, l = p.size * 0.06 + 0.05, u = p.up, q = [p.p[0] + u[0] * (s + l), p.p[1] + u[1] * (s + l), p.p[2] + u[2] * (s + l)]; return this.world.planet.drop(q, u, max + l) - l; }; // Luft unter dem Objekt
 P.settle = function (p, instant) { // Objekt fällt gerade herunter, wenn der Kuchen darunter fehlt (große Objekte: siehe physics.js)
 var m = p.size * 4 + this.pl.eye * 6, t = this.gap(p, instant ? 900 : m); if (t <= 0.05 + p.size * 0.03) return false;
-if (instant) { if (t > 850) { if (p.T.o.cake) this.moveProp(p, p.size + 4 - Math.sqrt(G.dot(p.p, p.p))); else p.st = 2; } else this.moveProp(p, -t); } else if (!p.fall) { p.fall = 0.01; p.fell = 0; p.free = true; this.falling.push(p); } return true;
+if (instant) { if (t > 850) { if (p.T.o.cake) this.moveProp(p, p.size + 4 - Math.sqrt(G.dot(p.p, p.p))); else p.st = 2; } else this.moveProp(p, -t); } else if (!p.fall) this.drop(p); return true;
 };
 P.moveProp = function (p, d) { for (var k = 0; k < 3; k++) { p.p[k] += p.up[k] * d; p.cen[k] += p.up[k] * d; } };
 P.view = function () { var pl = this.pl, c = Math.cos(pl.pitch), s = Math.sin(pl.pitch), f = pl.fw, u = pl.up; return [f[0] * c + u[0] * s, f[1] * c + u[1] * s, f[2] * c + u[2] * s]; };
@@ -2338,7 +2338,7 @@ var v2 = g.carve(c, a.d, r * fk, d * fk); this.emit('carve', { box: g.box, c: c,
 if (!a.prop) { main = gf; if (v2 < nominal * 0.02 && !hit) this.warn('air'); else extra += this.discover(gf, unit); }
 if (v2 > 0) for (i = 0; i < this.near.length; i++) { p = this.near[i]; if (p.st === 2 || p.fixed) continue; dx = p.p[0] - c[0]; dy = p.p[1] - c[1]; dz = p.p[2] - c[2]; l = r + p.rad + g.h * 2; if (dx * dx + dy * dy + dz * dz < l * l && !this.support(p)) this.emit('bare', p); }
 }
-for (i = 0; i < touched.length; i++) if (this.check(touched[i])) this.release(touched[i]); for (i = 0; i < gone.length; i++) this.release(gone[i]);
+for (i = 0; i < touched.length; i++) if (this.check(touched[i])) this.release([touched[i]]); else this.recheck(touched[i]); this.release(gone);
 if (!main) main = W.flavorAt(a.p);
 if (kcal > 0) {
 if (this.recent.indexOf(main.id) < 0) { this.streak = Math.min(G.STREAK.max, this.streak + 1); this.streakT = G.STREAK.time; this.recent.push(main.id); if (this.recent.length > 3) this.recent.shift(); }
@@ -2435,7 +2435,7 @@ G.Game = Game;
 ;
 (function () {
 'use strict';
-var P = G.Game.prototype, TH = 172, sqrt = Math.sqrt, abs = Math.abs, min = Math.min, max = Math.max, LAB = new Uint8Array(1), STK = new Int32Array(1);
+var P = G.Game.prototype, TH = 172, sqrt = Math.sqrt, abs = Math.abs, min = Math.min, max = Math.max, LAB = new Uint8Array(1), STK = new Int32Array(1), EV = 0;
 var DIR = []; (function () { for (var x = -1; x <= 1; x++) for (var y = -1; y <= 1; y++) for (var z = -1; z <= 1; z++) if (x || y || z) { var l = sqrt(x * x + y * y + z * z); DIR.push([x / l, y / l, z / l]); } for (var i = 0; i < 8; i++) { var a = i * 0.7854 + 0.39; DIR.push([Math.cos(a) * 0.72, -0.69, Math.sin(a) * 0.72]); } })();
 function room(n) { if (LAB.length < n) { LAB = new Uint8Array(n); STK = new Int32Array(n); } else LAB.fill(0, 0, n); }
 function cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
@@ -2478,7 +2478,7 @@ var best = 0, r = null; for (var k = 0; k < 16; k++) { var u = Math.cos(k * 0.39
 P.footing = function (p) {
 var B = p.bit, g = B.g, d = g.d, u = upLocal(p), W = this.world.planet, lo = 1e9, i, x, y, z, s, C = [], k = p.s, slack = max(2.6 * g.c, 0.10 * p.T.size), par = B.full > 1500, eps = 0.8 * g.c * k + 0.03;
 for (i = 0, z = 0; z < g.nz; z++) for (y = 0; y < g.ny; y++) for (x = 0; x < g.nx; x++, i++) if (d[i] < TH && B.e[i] < 128) { s = (g.ox + x * g.c) * u[0] + (g.oy + y * g.c) * u[1] + (g.oz + z * g.c) * u[2]; if (s < lo) lo = s; }
-for (i = 0, z = 0; z < g.nz; z++) for (y = 0; y < g.ny; y++) for (x = 0; x < g.nx; x++, i++) if (d[i] < TH && B.e[i] < 128 && !(par && ((x + y + z) & 1))) { var X = g.ox + x * g.c, Y = g.oy + y * g.c, Z = g.oz + z * g.c; s = X * u[0] + Y * u[1] + Z * u[2]; if (s > lo + slack) continue; var w = toWorld(p, [X, Y, Z]); if (W.dens(w[0], w[1], w[2]) > -eps || (p.on && this.leans(p, w, eps))) C.push(i); }
+for (i = 0, z = 0; z < g.nz; z++) for (y = 0; y < g.ny; y++) for (x = 0; x < g.nx; x++, i++) if (d[i] < TH && B.e[i] < 128 && !(par && ((x + y + z) & 1))) { var X = g.ox + x * g.c, Y = g.oy + y * g.c, Z = g.oz + z * g.c; s = X * u[0] + Y * u[1] + Z * u[2]; if (s > lo + slack && !(p.on && (x + y + z) % 3 === 0)) continue; var w = toWorld(p, [X, Y, Z]); if (W.dens(w[0], w[1], w[2]) > -eps || (p.on && this.leans(p, w, eps))) C.push(i); }
 B.foot = C; B.footOk = true; return C;
 };
 P.leans = function (p, w, eps) { for (var i = 0; i < p.on.length; i++) if (p.on[i].st !== 2 && obst(p.on[i], w) > -eps) return true; return false; };
@@ -2510,6 +2510,7 @@ B.left = B.full = max(1, n); B.lo = [0, 0, 0]; B.hi = [g.nx, g.ny, g.nz]; B.dirt
 function fitBox(p) { // Größe und Mitte aus den belegten Zellen; ohne Teilung zählt die ganze Form
 var b = p.box, T = p.T; if (!b) { p.cen = toWorld(p, [(T.mn[0] + T.mx[0]) / 2, T.cy, (T.mn[2] + T.mx[2]) / 2]); return; } var g = G.gridDims(T, b[6]), c = g.c, w = (b[3] - b[0] + 1) * c * p.s, h = (b[4] - b[1] + 1) * c * p.s, d = (b[5] - b[2] + 1) * c * p.s;
 p.size = 0.5 * max(w, h, d); p.rad = 0.5 * sqrt(w * w + d * d); p.mid = [g.ox + (b[0] + b[3]) / 2 * c, g.oy + (b[1] + b[4]) / 2 * c, g.oz + (b[2] + b[5]) / 2 * c]; p.cen = toWorld(p, p.mid);
+p.lim = [[g.ox + (b[0] - 1) * c, g.oy + (b[1] - 1) * c, g.oz + (b[2] - 1) * c], [g.ox + (b[3] + 1) * c, g.oy + (b[4] + 1) * c, g.oz + (b[5] + 1) * c]];
 }
 G.fitBox = fitBox;
 P.chunk = function (p, l) { // neues Objekt aus den Zellen mit Kennung l
@@ -2529,7 +2530,7 @@ var out = S.D[y] - ex - tol - max(0, O.D[y] - O.E[y]); if (out > 0) r = max(r, 4
 if (worst < 3.3) return this.balance(p);
 var N = g.nx * sl0(g), nx = g.nx, x, z, wob = S.A[at] > 14 ? 1.3 : 0, cu = S.D[at] > 0.5 ? [S.U[at], S.V[at]] : null, up = 0, dn = 0; i = 0;
 for (z = 0; z < g.nz; z++) for (y = 0; y < g.ny; y++) for (x = 0; x < nx; x++, i++) if (LAB[i] === 1 && y + (G.hash2(x >> 1, z >> 1, 5) - 0.5) * wob > at) { LAB[i] = 2; if (g.d[i] < 128) up++; } else if (LAB[i] === 1 && g.d[i] < 128) dn++;
-if (!cu) { var dx = O.X[at] - S.X[at], dz = O.Z[at] - S.Z[at], l = sqrt(dx * dx + dz * dz); if (l > 0.35) cu = [dx / l, dz / l]; else { l = this.time * 5; cu = [Math.cos(l), Math.sin(l)]; } } var E = S.D[at] > 0.5 ? max(0, S.E[at]) : reach(g, B.e, at, S.X[at], S.Z[at], cu), pv = [g.ox + (S.X[at] + cu[0] * E * 0.75) * g.c, g.oy + (at + 0.5) * g.c, g.oz + (S.Z[at] + cu[1] * E * 0.75) * g.c], dir = mv(p.R, [cu[0], 0, cu[1]]);
+if (!cu) { var dx = O.X[at] - S.X[at], dz = O.Z[at] - S.Z[at], l = sqrt(dx * dx + dz * dz); if (l > 0.35) cu = [dx / l, dz / l]; else { l = this.time * 5; cu = [Math.cos(l), Math.sin(l)]; } } var E = S.D[at] > 0.5 ? max(0, S.E[at]) : reach(g, B.e, at, S.X[at], S.Z[at], cu), pv = [g.ox + (S.X[at] + cu[0] * E * 0.9) * g.c, g.oy + (at + 0.5) * g.c, g.oz + (S.Z[at] + cu[1] * E * 0.9) * g.c], dir = mv(p.R, [cu[0], 0, cu[1]]);
 if (dn < max(4, g.solid * 0.004)) { this.wake(p, { spin: dir, pivot: pv }); return true; } if (up < max(4, g.solid * 0.006)) return this.balance(p);
 spread(B, N); var q = this.chunk(p, 2), e = B.e; for (i = 0; i < N; i++) if (e[i] < 128 && LAB[i] === 2) e[i] = 255; recount(p); this.wake(q, { spin: dir, pivot: pv, par: p }); this.emit('crack', { p: toWorld(p, pv), f: p.fl, size: q.size }); return true;
 };
@@ -2545,76 +2546,199 @@ var x = G.norm(cross(abs(u[0]) < 0.8 ? [1, 0, 0] : [0, 0, 1], u)), z = cross(x, 
 P.support = function (p) {
 if (p.fall || p.fixed) return !!p.fall; if (p.bz) G.thaw(p); if (p.bit) { p.bit.footOk = false; return this.check(p); }
 if (p.size < this.pl.eye * (G.weak ? 0.3 : 0.16) || p.T.o.detail || this.bodies() >= this.maxBodies()) return p.tilt ? false : this.settle(p);
-var g = this.world.planet, up = G.norm(p.p), F = [], S = p.tilt ? hull(p.T) : feet(p.T), eps = 0.05 * p.size + 0.07, i, u = upLocal(p), lo = 1e9; if (p.tilt) { S.forEach(function (f) { lo = min(lo, dot(f, u)); }); S = S.filter(function (f) { return dot(f, u) < lo + p.T.size * 0.16; }); }
+var g = this.world.planet, up = G.norm(p.p), F = [], S = p.on ? hull(p.T).concat(skin(p)) : p.tilt ? hull(p.T) : feet(p.T), eps = 0.05 * p.size + 0.07, i, u = upLocal(p), lo = 1e9; if (p.tilt && !p.on) { S.forEach(function (f) { lo = min(lo, dot(f, u)); }); S = S.filter(function (f) { return dot(f, u) < lo + p.T.size * 0.16; }); }
 for (i = 0; i < S.length; i++) { var w = toWorld(p, S[i]); if (g.dens(w[0] - up[0] * eps, w[1] - up[1] * eps, w[2] - up[2] * eps) > 0 || (p.on && this.leans(p, w, eps))) F.push(S[i]); }
-if (F.length === S.length) return false; if (!F.length) { this.wake(p, {}); return true; } var a = flat(p, F, u), c = a.c(p.T.com), o = outside(a.F, c[0], c[2], 0.03 * p.T.size); if (!o) return false; this.wake(p, { spin: a.back(o) }); return true;
+if (F.length === S.length && !p.on) return false; if (!F.length) { this.wake(p, {}); return true; } var a = flat(p, F, u), c = a.c(p.T.com), o = outside(a.F, c[0], c[2], 0.03 * p.T.size); if (!o) return false; this.wake(p, { spin: a.back(o) }); return true;
 };
-P.maxBodies = function () { return G.weak ? 4 : 10; };
+var SOFT = { dash: 1, zebra: 1, manhole: 1, roadline: 1, grass: 1, tulips: 1, daisy: 1, roses: 1, vflowers: 1, croprow: 1, cloud: 1 }; // Fahrbahnstriche, Gras und Blumen halten nichts auf
+function hard(q) { return q.st !== 2 && !q.fixed && !q.cherry && (!q.buried || q.T.o.cake) && !SOFT[q.T.id]; }
+P.maxBodies = function () { return G.weak ? 5 : 12; };
 P.bodies = function () { var n = 0; for (var i = 0; i < this.falling.length; i++) if (this.falling[i].body) n++; return n; };
+function mass(p) { var s = p.s * p.s * p.s; if (!p.bit) return max(1e-3, p.T.vol * s); var c = p.bit.g.c; return max(1e-3, p.bit.left * c * c * c * s); }
+function mass0(q) { return q.chunk || q.moved ? mass(q) : max(1e-3, q.T.vol * q.s * q.s * q.s); } // was noch an seinem Platz steht, zählt mit vollem Gewicht
 function masses(p) { // Schwerpunkt und Trägheit (je Masse 1) im Objektraum
 if (!p.bit) { var T = p.T, w = T.mx[0] - T.mn[0], h = T.mx[1] - T.mn[1], d = T.mx[2] - T.mn[2]; return { com: T.com.slice(), I: [(h * h + d * d) / 13, 0, 0, 0, (w * w + d * d) / 13, 0, 0, 0, (w * w + h * h) / 13], pts: hull(T) }; }
 var g = p.bit.g, e = p.bit.e, q = g.d, i, x, y, z, n = 0, S = [0, 0, 0], X, Y, Z, xx = 0, yy = 0, zz = 0, xy = 0, xz = 0, yz = 0, th = p.bit.left > 20 ? 128 : TH, L = []; for (i = 0, z = 0; z < g.nz; z++) for (y = 0; y < g.ny; y++) for (x = 0; x < g.nx; x++, i++) { if (q[i] >= TH || e[i] >= 128) continue; if (q[i] > 40 || e[i] > 20) L.push(x, y, z); if (q[i] >= th) continue; n++; S[0] += x; S[1] += y; S[2] += z; xx += x * x; yy += y * y; zz += z * z; xy += x * y; xz += x * z; yz += y * z; }
 if (!n) return null; X = S[0] / n; Y = S[1] / n; Z = S[2] / n; xx = xx / n - X * X + 0.1; yy = yy / n - Y * Y + 0.1; zz = zz / n - Z * Z + 0.1; xy = xy / n - X * Y; xz = xz / n - X * Z; yz = yz / n - Y * Z; var c2 = g.c * g.c, c = g.c;
 return { com: [g.ox + X * c, g.oy + Y * c, g.oz + Z * c], I: [(yy + zz) * c2, -xy * c2, -xz * c2, -xy * c2, (xx + zz) * c2, -yz * c2, -xz * c2, -yz * c2, (xx + yy) * c2], pts: extremes(L.length / 3, function (i, o) { o[0] = g.ox + L[i * 3] * c; o[1] = g.oy + L[i * 3 + 1] * c; o[2] = g.oz + L[i * 3 + 2] * c; }) };
 }
-P.wake = function (p, o) { // o: spin = Kipprichtung, pivot = Drehpunkt im Objektraum, par = Stück, von dem es abbrach
-if (p.fall || p.st === 2) return; if (p.bz) G.thaw(p); p.moved = true; o = o || {}; var full = this.bodies() >= this.maxBodies(), m = full ? null : masses(p); p.free = true; p.on = null; p.settled = false; p.up = G.norm(p.p);
-if (!m) { p.fall = 0.01; p.fell = 0; this.falling.push(p); return; }
-var s2 = p.s * p.s, b = { com: m.com, Ii: inv3(m.I.map(function (v) { return v * s2; })), pts: m.pts, v: [0, 0, 0], w: [0, 0, 0], t: 0, calm: 0, hit: 0, r: 0, x: toWorld(p, m.com), R0: p.R, obs: [], par: o.par || null, air: 0 }, self = this, i; b.pts.forEach(function (q) { b.r = max(b.r, sqrt((q[0] - m.com[0]) * (q[0] - m.com[0]) + (q[1] - m.com[1]) * (q[1] - m.com[1]) + (q[2] - m.com[2]) * (q[2] - m.com[2]))); }); b.r *= p.s;
-if (o.pivot) { b.pv = o.pivot; b.pw = toWorld(p, o.pivot); } if (o.spin) { var ax = cross(p.up, o.spin), k = o.pivot ? 0.22 : 0.42; b.w = [ax[0] * k, ax[1] * k, ax[2] * k];
+function eat(B, x, y, z) {
+var g = B.g, e = B.e, v = G.gridSample(e, g, x, y, z), h = g.c * 0.5, a, b, c, l; if (v === null || v < 2) return 1e9; function s(x, y, z) { var q = G.gridSample(e, g, x, y, z); return q === null ? v : q; }
+a = s(x + h, y, z) - s(x - h, y, z); b = s(x, y + h, z) - s(x, y - h, z); c = s(x, y, z + h) - s(x, y, z - h); l = sqrt(a * a + b * b + c * c) / g.c; if (l * g.c < 12) return v < 128 ? g.c : -h; return max(-2.5 * g.c, min(2.5 * g.c, (128 - v) / l));
+}
+function obst(q, w) {
+var T = q.T, dx = (w[0] - q.p[0]) / q.s, dy = (w[1] - q.p[1]) / q.s, dz = (w[2] - q.p[2]) / q.s, R = q.R, x = R[0] * dx + R[3] * dy + R[6] * dz, y = R[1] * dx + R[4] * dy + R[7] * dz, z = R[2] * dx + R[5] * dy + R[8] * dz, a = T.mn, b = T.mx, u, v, t, o, d;
+if (q.box && q.lim) { a = q.lim[0]; b = q.lim[1]; } u = max(a[0] - x, x - b[0], 0); v = max(a[1] - y, y - b[1], 0); t = max(a[2] - z, z - b[2], 0); o = sqrt(u * u + v * v + t * t); if (o > 0.06 * T.size) return -o * q.s;
+d = -G.sdPrims(T.prims, x, y, z); EV++; if (d < -0.1 * T.size) return d * q.s; if (q.bz) G.thaw(q); if (q.bit) d = min(d, eat(q.bit, x, y, z)); return d * q.s;
+}
+function obstN(q, w, d) { // zeigt aus dem Objekt heraus; d = schon bekannte Tiefe an der Stelle w
+var n = [0, 0, 0], k, h = (q.bit ? 0.4 * q.bit.g.c : 0.006 * q.T.size) * q.s, u = w.slice(), a; if (d === undefined) d = obst(q, w); for (k = 0; k < 3; k++) { u[k] = w[k] + h; n[k] = d - obst(q, u); u[k] = w[k]; } a = sqrt(dot(n, n)); return a > h * 0.03 ? [n[0] / a, n[1] / a, n[2] / a] : null;
+}
+function surf(T, cap) {
+if (T.srf) return T.srf; var P = T.prims.filter(function (q) { return q.k !== 'q' && q.k !== 'm' && q.br > 0.02 * T.size; }), ar = 0, s, out, tr, H; if (!P.length) P = T.prims;
+function ext(q) { if (q.k === 'u') return null; if (q.k === 't') return [q.a + q.b, q.b, q.a + q.b]; if (q.k === 'c') { var m = max(q.a, q.r2 || 0); return [m, q.b, m]; } return [q.a, q.b, q.c === undefined ? q.a : q.c]; }
+P.forEach(function (q) { var e = ext(q); if (e) ar += 8 * (e[0] * e[1] + e[1] * e[2] + e[0] * e[2]); else for (var i = 0; i + 1 < q.pts.length; i++) { var a = q.pts[i], b = q.pts[i + 1]; ar += 8 * q.a * sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2])); } }); s = sqrt(ar / (cap * 1.6));
+for (tr = 0; tr < 5; tr++, s *= 1.3) { out = []; H = {}; P.forEach(one); if (out.length <= cap * 1.4) break; }
+function one(q) {
+var o = [q], R = q.R, e = ext(q), i, j, k; function add(x, y, z) { // auf die Oberfläche schieben, Verdecktes weglassen
+var X = q.t[0] + R[0] * x + R[1] * y + R[2] * z, Y = q.t[1] + R[3] * x + R[4] * y + R[5] * z, Z = q.t[2] + R[6] * x + R[7] * y + R[8] * z, h = 0.002 * T.size, n, d, a, b, c, l; for (n = 0; n < 3; n++) { d = G.sdPrims(o, X, Y, Z); if (abs(d) < h) break; a = G.sdPrims(o, X + h, Y, Z) - d; b = G.sdPrims(o, X, Y + h, Z) - d; c = G.sdPrims(o, X, Y, Z + h) - d; l = sqrt(a * a + b * b + c * c) || 1; d *= n ? 0.9 : 1; X -= a / l * d; Y -= b / l * d; Z -= c / l * d; }
+if (abs(G.sdPrims(o, X, Y, Z)) > 0.02 * T.size) return; var key = Math.round(X / s * 1.7) + '_' + Math.round(Y / s * 1.7) + '_' + Math.round(Z / s * 1.7); if (H[key]) return; if (G.sdPrims(T.prims, X, Y, Z) < -0.006 * T.size) return; H[key] = 1; out.push([X, Y, Z]); }
+if (!e) { for (i = 0; i + 1 < q.pts.length; i++) { var A = q.pts[i], B = q.pts[i + 1], D = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], L = sqrt(dot(D, D)) || 1, m = max(1, Math.ceil(L / s)), u = G.norm(cross(D, abs(D[1]) > 0.8 * L ? [1, 0, 0] : [0, 1, 0])), v = G.norm(cross(D, u)); for (j = 0; j <= m; j++) for (k = 0; k < 4; k++) { var c = Math.cos(k * 1.571) * q.a, t = Math.sin(k * 1.571) * q.a; add(A[0] + D[0] * j / m + u[0] * c + v[0] * t, A[1] + D[1] * j / m + u[1] * c + v[1] * t, A[2] + D[2] * j / m + u[2] * c + v[2] * t); } } return; }
+var N = [0, 1, 2].map(function (i) { return min(40, max(1, Math.round(2 * e[i] / s))); }); for (i = 0; i <= N[0]; i++) for (j = 0; j <= N[1]; j++) for (k = 0; k <= N[2]; k++) if (i === 0 || j === 0 || k === 0 || i === N[0] || j === N[1] || k === N[2]) add(e[0] * (2 * i / N[0] - 1), e[1] * (2 * j / N[1] - 1), e[2] * (2 * k / N[2] - 1));
+}
+if (!out.length) out = hull(T).slice(); T.srs = s; return (T.srf = out);
+}
+function skin(p) { // Punkte auf dem, was vom Objekt noch da ist: heile Oberfläche und Schnittflächen
+var T = p.T, cap = G.weak ? 180 : 230, B = p.bit, S = surf(T, cap), g, e, d, out, i, x, y, z, k, j, nx, sl, H, m, L; if (!B) return S; if (B.sk && B.skn === B.left) return B.sk;
+out = S.filter(function (v) { return eat(B, v[0], v[1], v[2]) > 0; }); g = B.g; e = B.e; d = g.d; nx = g.nx; sl = nx * g.ny; L = [];
+for (i = 0, z = 0; z < g.nz; z++) for (y = 0; y < g.ny; y++) for (x = 0; x < nx; x++, i++) { if (e[i] >= 128 || d[i] >= 140) continue; for (k = 0; k < 6; k++) { j = k === 0 ? (x ? i - 1 : -1) : k === 1 ? (x < nx - 1 ? i + 1 : -1) : k === 2 ? (y ? i - nx : -1) : k === 3 ? (y < g.ny - 1 ? i + nx : -1) : k === 4 ? (z ? i - sl : -1) : (z < g.nz - 1 ? i + sl : -1); if (j < 0 || e[j] < 128 || d[j] >= TH) continue; m = (128 - e[i]) / (e[j] - e[i]) * (k & 1 ? 1 : -1); L.push([g.ox + (x + (k < 2 ? m : 0)) * g.c, g.oy + (y + (k === 2 || k === 3 ? m : 0)) * g.c, g.oz + (z + (k > 3 ? m : 0)) * g.c]); break; } }
+for (m = 1.6; ; m *= 1.4) { H = {}; x = []; for (i = 0; i < L.length; i++) { k = Math.round((L[i][0] - g.ox) / g.c / m) + '_' + Math.round((L[i][1] - g.oy) / g.c / m) + '_' + Math.round((L[i][2] - g.oz) / g.c / m); if (!H[k]) { H[k] = 1; x.push(L[i]); } } if (x.length <= cap * 0.7) break; }
+B.skn = B.left; return (B.sk = out.concat(x));
+}
+P.wake = function (p, o) { // o: spin = Kipprichtung, pivot = Drehpunkt im Objektraum, par = Stück, von dem es abbrach, hit = von einem anderen Objekt umgestoßen
+if (p.fall || p.st === 2) return; o = o || {}; if (p.bz) G.thaw(p); var full = !o.hit && this.bodies() >= this.maxBodies(), L = this.later || (this.later = []), i;
+if (full && !o.now && L.length < 40) { for (i = 0; i < L.length; i++) if (L[i].p === p) return; L.push({ p: p, o: o, t: this.time }); return; } // gerade fällt schon genug: gleich danach
+p.moved = true; var m = full ? null : masses(p); p.free = true; p.on = null; p.settled = false; p.up = G.norm(p.p); if (!m) { this.drop(p); return; }
+var s2 = p.s * p.s, b = { p: p, com: m.com, Ii: inv3(m.I.map(function (v) { return v * s2; })), im: 1 / mass(p), pts: m.pts, sk: null, v: [0, 0, 0], w: [0, 0, 0], t: 0, calm: 0, hit: 0, r: 0, x: toWorld(p, m.com), R0: p.R, prs: [], obs: [], par: o.par || null, air: 0, trav: 0, scan: -1, st: 0, new1: !o.free }; b.pts.forEach(function (q) { b.r = max(b.r, sqrt((q[0] - m.com[0]) * (q[0] - m.com[0]) + (q[1] - m.com[1]) * (q[1] - m.com[1]) + (q[2] - m.com[2]) * (q[2] - m.com[2]))); }); b.r *= p.s;
+if (o.pivot) { b.pv = o.pivot; b.pw = toWorld(p, o.pivot); b.dir = o.spin; } if (o.spin) { var ax = cross(p.up, o.spin), k = o.pivot ? 0.22 : 0.42; b.w = [ax[0] * k, ax[1] * k, ax[2] * k];
 var lo = 0, ed = 0, sp = mtv(p.R, o.spin), uq = upLocal(p); b.pts.forEach(function (q) { var v = [q[0] - m.com[0], q[1] - m.com[1], q[2] - m.com[2]]; lo = max(lo, -dot(v, uq)); }); b.pts.forEach(function (q) { var v = [q[0] - m.com[0], q[1] - m.com[1], q[2] - m.com[2]]; if (dot(v, uq) < -lo * 0.6) ed = max(ed, dot(v, sp)); }); lo *= p.s; ed *= p.s; if (lo > ed * 1.25 && uq[1] > 0.8) { ed = max(ed, lo * 0.05); b.tip = { ax: ax, k: 1.55 * ed, c: Math.cos(min(1.2, Math.atan2(ed, lo) * 1.2)), up: uq }; } } b.x0 = b.x.slice();
-var C = []; this.near.forEach(function (q) { if (q === p || q === b.par || q.st === 2 || q.fall || !q.T.o.solid || q.fixed || q.buried || q.size < p.size * 0.3) return; var d = sqrt((q.cen[0] - b.x[0]) * (q.cen[0] - b.x[0]) + (q.cen[1] - b.x[1]) * (q.cen[1] - b.x[1]) + (q.cen[2] - b.x[2]) * (q.cen[2] - b.x[2])); if (d < b.r * 2.1 + q.size * 1.3) C.push([d - q.size, q]); }); C.sort(function (a, c) { return a[0] - c[0]; });
-for (i = 0; i < C.length && b.obs.length < (G.weak ? 2 : 4); i++) { var q = C[i][1], inn = false; for (var j = 0; j < b.pts.length && !inn; j++) if (obst(q, toWorld(p, b.pts[j])) > 0.02 * p.size) inn = true; if (!inn) b.obs.push(q); } if (b.par) b.obs.push(b.par);
-p.body = b; p.fall = 1; p.fell = 0; this.falling.push(p); this.emit('fall', p); void self;
+p.body = b; p.fall = 1; p.fell = 0; this.falling.push(p); this.scanN = (this.scanN || 0) + 1; this.emit('fall', p);
 };
-function obst(q, w) { // wie tief steckt der Punkt im Objekt q? (> 0 = drin)
-var T = q.T, dx = (w[0] - q.p[0]) / q.s, dy = (w[1] - q.p[1]) / q.s, dz = (w[2] - q.p[2]) / q.s, R = q.R, x = R[0] * dx + R[3] * dy + R[6] * dz, y = R[1] * dx + R[4] * dy + R[7] * dz, z = R[2] * dx + R[5] * dy + R[8] * dz, m = T.size * 0.05;
-if (x < T.mn[0] - m || y < T.mn[1] - m || z < T.mn[2] - m || x > T.mx[0] + m || y > T.mx[1] + m || z > T.mx[2] + m) return -1; if (q.bz) G.thaw(q); if (!q.bit) return -G.sdPrims(T.prims, x, y, z) * q.s;
-var g = q.bit.g, a = G.gridSample(g.d, g, x, y, z), b; if (a === null) return -1; b = G.gridSample(q.bit.e, g, x, y, z); return min(128 - a, 128 - b) / 50 * g.c * q.s;
+P.drop = function (p) { p.moved = true; p.free = true; p.on = null; p.settled = false; p.up = G.norm(p.p); p.fall = 0.01; p.fell = 0; p.dl = null; this.falling.push(p); };
+P.around = function (p) {
+var b = p.body, W = this.world.props, i, q, d, x, y, z, C = [], mg = max(0.4, 0.2 * b.r) + sqrt(dot(b.v, b.v)) * 0.25, T = p.T, R = p.R, lo = p.lim ? p.lim[0] : T.mn, hi = p.lim ? p.lim[1] : T.mx, old = {}, mn = p.size * (G.weak ? 0.05 : 0.025); b.scan = b.trav; b.mg = mg * 0.8; b.scanN = this.scanN; b.scanT = b.t;
+b.prs.forEach(function (k) { old[k.q.i + (k.q.chunk ? 'c' : '')] = k; });
+for (i = 0; i < W.length; i++) {
+q = W[i]; if (q === p || q.st === 2 || q.size < mn) continue; x = q.cen[0] - b.x[0]; y = q.cen[1] - b.x[1]; z = q.cen[2] - b.x[2]; d = b.r + q.size * 1.74 + mg; if (x * x + y * y + z * z > d * d || !hard(q)) continue; if (q.body && q.body.obs.indexOf(p) >= 0) continue;
+x = (q.cen[0] - p.p[0]) / p.s; y = (q.cen[1] - p.p[1]) / p.s; z = (q.cen[2] - p.p[2]) / p.s; var a = R[0] * x + R[3] * y + R[6] * z, c = R[1] * x + R[4] * y + R[7] * z, e = R[2] * x + R[5] * y + R[8] * z; a = max(lo[0] - a, a - hi[0], 0); c = max(lo[1] - c, c - hi[1], 0); e = max(lo[2] - e, e - hi[2], 0); d = sqrt(a * a + c * c + e * e) * p.s - q.size * 1.74 - mg; if (d > 0) continue; C.push([d - (q === b.par ? 1e6 : 0), q]);
 }
-function obstN(q, w, h) { var n = [0, 0, 0], k, a; for (k = 0; k < 3; k++) { var u = w.slice(), v = w.slice(); u[k] += h; v[k] -= h; a = obst(q, v) - obst(q, u); n[k] = a; } a = sqrt(dot(n, n)); return a > 1e-9 ? [n[0] / a, n[1] / a, n[2] / a] : null; }
-P.simBody = function (p, dt) { // ein Teilschritt; false = liegt still oder ist verloren
-var b = p.body, g = this.world.planet, up = G.norm(b.x), R = p.R, s = p.s, gr = min(70, 9 + p.size * 0.9), i, k, it, C = [], ce, vmax = max(22, p.size * 9), lv = sqrt(dot(b.x, b.x)); b.t += dt; if (lv < 30) gr *= lv / 30;
-for (k = 0; k < 3; k++) { b.v[k] = (b.v[k] - up[k] * gr * dt) * (1 - 0.06 * dt); b.w[k] *= 1 - 0.35 * dt; } k = sqrt(dot(b.v, b.v)); if (k > vmax) { k = vmax / k; b.v[0] *= k; b.v[1] *= k; b.v[2] *= k; }
-var I = G.mul3(G.mul3(R, b.Ii), [R[0], R[3], R[6], R[1], R[4], R[7], R[2], R[5], R[8]]), slop = 0.012 * p.size + 0.01, n = [0, 0, 0], v, r, w, q;
-if (b.tip) { if (dot(mv(R, b.tip.up), up) < b.tip.c || b.t > 6) b.tip = null; else { k = b.tip.k * gr * dt; w = mv(I, b.tip.ax); q = sqrt(dot(w, w)); if (q * k > 1.6 * dt) k = 1.6 * dt / q; for (i = 0; i < 3; i++) b.w[i] += w[i] * k; } }
-for (i = 0; i < b.pts.length; i++) {
-var L = b.pts[i]; r = mv(R, [(L[0] - b.com[0]) * s, (L[1] - b.com[1]) * s, (L[2] - b.com[2]) * s]); w = [b.x[0] + r[0], b.x[1] + r[1], b.x[2] + r[2]]; var d = g.dens(w[0], w[1], w[2]); if (d > 0) { if (!g.normal(w[0], w[1], w[2], n)) n = up.slice(); C.push(con(r, dot(n, up) < -0.2 ? up.slice() : n.slice(), d, null)); }
-for (k = 0; k < b.obs.length; k++) { q = b.obs[k]; if (q.st === 2 || q.fall) continue; if (b.pv && q === b.par) continue; d = obst(q, w); if (d > 0) { var m = obstN(q, w, 0.03 * q.size); if (m && d < 0.35 * p.size) C.push(con(r, m, d, q)); } }
-}
-function con(r, n, d, q) { var a = cross(r, n), Ia = mv(I, a), kn = 1 + dot(cross(Ia, r), n), vn = dot(n, vel(r)); return { r: r, n: n, d: d, q: q, k: kn, j: 0, e: vn < -2.5 ? -vn * 0.16 : 0, vn: vn, f: 0 }; }
-function vel(r) { var a = b.w, v = b.v; return [v[0] + a[1] * r[2] - a[2] * r[1], v[1] + a[2] * r[0] - a[0] * r[2], v[2] + a[0] * r[1] - a[1] * r[0]]; }
-function push(r, J) { b.v[0] += J[0]; b.v[1] += J[1]; b.v[2] += J[2]; var a = mv(I, cross(r, J)); b.w[0] += a[0]; b.w[1] += a[1]; b.w[2] += a[2]; }
-var K = null, pr, pe; if (b.pv) { // Bruchkante als Gelenk
-pr = mv(R, [(b.pv[0] - b.com[0]) * s, (b.pv[1] - b.com[1]) * s, (b.pv[2] - b.com[2]) * s]); pe = [b.pw[0] - b.x[0] - pr[0], b.pw[1] - b.x[1] - pr[1], b.pw[2] - b.x[2] - pr[2]]; var ey = [0, 0, 0], Q = []; for (i = 0; i < 3; i++) { ey = [i === 0 ? 1 : 0, i === 1 ? 1 : 0, i === 2 ? 1 : 0]; ce = cross(mv(I, cross(pr, ey)), pr); Q.push([ey[0] + ce[0], ey[1] + ce[1], ey[2] + ce[2]]); } K = inv3([Q[0][0], Q[1][0], Q[2][0], Q[0][1], Q[1][1], Q[2][1], Q[0][2], Q[1][2], Q[2][2]]);
-var tl = b.R0[1] * R[1] + b.R0[4] * R[4] + b.R0[7] * R[7]; if (tl < 0.5 || C.length > 1 || b.t > 7 || (b.par && b.par.st === 2)) { b.pv = null; K = null; }
-}
-for (it = 0; it < 7; it++) {
-if (K) { v = vel(pr); push(pr, mv(K, [pe[0] * 6 - v[0], pe[1] * 6 - v[1], pe[2] * 6 - v[2]])); }
-for (i = 0; i < C.length; i++) { var c = C[i]; v = vel(c.r); var vn = dot(v, c.n), j = (max(c.e, min(max(0, c.d - slop) * 7, 1.2 + p.size * 0.5)) - vn) / c.k, o = c.j; c.j = max(0, o + j); j = c.j - o; if (j) push(c.r, [c.n[0] * j, c.n[1] * j, c.n[2] * j]);
-v = vel(c.r); vn = dot(v, c.n); var t = [v[0] - c.n[0] * vn, v[1] - c.n[1] * vn, v[2] - c.n[2] * vn], vt = sqrt(dot(t, t)); if (vt > 1e-5) { t = [t[0] / vt, t[1] / vt, t[2] / vt]; var kt = 1 + dot(cross(mv(I, cross(c.r, t)), c.r), t), jt = min(vt / kt, c.j * 0.65 - c.f); if (jt > 0) { c.f += jt; push(c.r, [-t[0] * jt, -t[1] * jt, -t[2] * jt]); } } }
-}
-var vh = 0, hp = null; C.forEach(function (c) { if (-c.vn > vh) { vh = -c.vn; hp = c; } }); if (hp && vh > 1.6 + p.size * 0.25 && b.t - b.hit > 0.3) { b.hit = b.t; this.emit('hit', { prop: p, p: [b.x[0] + hp.r[0], b.x[1] + hp.r[1], b.x[2] + hp.r[2]], v: vh, q: hp.q }); }
-if (C.length) { var dm = 1 - 2.2 * dt; for (k = 0; k < 3; k++) b.w[k] *= dm; b.air = 0; b.on = C.map(function (c) { return c.q; }).filter(function (q, i, a) { return q && a.indexOf(q) === i; }); } else b.air += dt;
-var wl = sqrt(dot(b.w, b.w)), wm = min(9, 0.6 / dt); if (wl > wm) for (k = 0; k < 3; k++) b.w[k] *= wm / wl; for (k = 0; k < 3; k++) b.x[k] += b.v[k] * dt; p.R = R = turn(R, b.w, dt); w = mv(R, b.com); for (k = 0; k < 3; k++) p.p[k] = b.x[k] - w[k] * s; p.fell = max(p.fell, dot(b.x0, up) - dot(b.x, up)); p.cen = p.mid ? toWorld(p, p.mid) : toWorld(p, [(p.T.mn[0] + p.T.mx[0]) / 2, p.T.cy, (p.T.mn[2] + p.T.mx[2]) / 2]);
-b.calm += dt; if (b.calm > 0.4) { if (b.sx && C.length) { var mo = sqrt((b.sx[0] - b.x[0]) * (b.sx[0] - b.x[0]) + (b.sx[1] - b.x[1]) * (b.sx[1] - b.x[1]) + (b.sx[2] - b.x[2]) * (b.sx[2] - b.x[2])), ro = b.sR[0] * R[0] + b.sR[1] * R[1] + b.sR[2] * R[2] + b.sR[3] * R[3] + b.sR[4] * R[4] + b.sR[5] * R[5] + b.sR[6] * R[6] + b.sR[7] * R[7] + b.sR[8] * R[8]; if ((!b.tip && mo < 0.012 * p.size + 0.006 && ro > 2.9995) || (b.t > 9 && mo < 0.05 * p.size) || b.t > 16) return false; } b.sx = b.x.slice(); b.sR = R.slice(); b.calm = 0; }
-if (p.T.o.cake && lv < 4 + p.size) return false; // Schätze ohne Boden sammeln sich im Erdmittelpunkt, dort ist es schwerelos
-if (!C.length && p.fell > 70 + p.size * 30 + this.pl.eye * 12 && !p.T.o.cake) { p.st = 2; this.emit('lost', p); return false; } return true;
+C.sort(function (a, c) { return a[0] - c[0]; }); if (C.length > (G.weak ? 12 : 28)) C.length = G.weak ? 12 : 28; b.obs = C.map(function (c) { return c[1]; });
+b.prs = b.obs.map(function (q) { return old[q.i + (q.chunk ? 'c' : '')] || { q: q, trav: 0, a: null, c: null, ma: null, mc: null, wq: null, first: b.new1 && q !== b.par }; }); b.new1 = false;
 };
+P.holds = function () { var o = []; this.falling.forEach(function (f) { if (f.body) o = o.concat(f.body.obs); }); return o; };
+function vel(b, r) { var a = b.w, v = b.v; return [v[0] + a[1] * r[2] - a[2] * r[1], v[1] + a[2] * r[0] - a[0] * r[2], v[2] + a[0] * r[1] - a[1] * r[0]]; }
+function push(b, r, n, j) { var m = j * b.im, v = b.v, a = mv(b.I, cross(r, n)), w = b.w; v[0] += n[0] * m; v[1] += n[1] * m; v[2] += n[2] * m; w[0] += a[0] * m; w[1] += a[1] * m; w[2] += a[2] * m; }
+function stiff(b, r, n) { return b.im * (1 + dot(cross(mv(b.I, cross(r, n)), r), n)); }
+function choose(A, m) { // von vielen Berührpunkten die tiefsten und am weitesten auseinanderliegenden: A = [[Punkt, Tiefe, ...]]
+if (A.length <= m) return A; var o = [], i, k, b = 0, D = new Float64Array(A.length).fill(1e9), w, d, s; for (i = 1; i < A.length; i++) if (A[i][1] > A[b][1]) b = i;
+for (k = 0; k < m; k++) { o.push(A[b]); D[b] = -1; w = A[b][0]; d = -1; s = b; for (i = 0; i < A.length; i++) { if (D[i] < 0) continue; var v = A[i][0], q = (v[0] - w[0]) * (v[0] - w[0]) + (v[1] - w[1]) * (v[1] - w[1]) + (v[2] - w[2]) * (v[2] - w[2]); if (q < D[i]) D[i] = q; q = D[i] * (A[i][1] > 0 ? 2 : 1); if (q > d) { d = q; s = i; } } if (d <= 0) break; b = s; } return o;
+}
+function dig(X, Y, w, d, step) {
+var it, n, m, l, v, e, k, q; for (it = 0; it < 5; it++) {
+n = obstN(Y, w, d); m = obstN(X, w); if (!n || !m) break; l = dot(n, m); v = [m[0] * l - n[0], m[1] * l - n[1], m[2] * l - n[2]]; l = sqrt(dot(v, v)); if (l < 0.08) break; q = [w[0] + v[0] / l * step, w[1] + v[1] / l * step, w[2] + v[2] / l * step];
+for (k = 0; k < 2; k++) { e = obst(X, q); if (abs(e) < 0.004 * X.size) break; if (k) { m = obstN(X, q) || m; } q = [q[0] + m[0] * e, q[1] + m[1] * e, q[2] + m[2] * e]; } e = obst(Y, q);
+if (abs(obst(X, q)) < 0.02 * X.size && e > d) { w = q; d = e; } else step *= 0.45;
+} return [w, d];
+}
+function gap0(p) { return (p.T.srs || p.T.size * 0.15) * p.s; } // mittlerer Abstand der Prüfpunkte
+function probe(pr, p, q, sk, many) { // setzt pr.xp = [Richtung, Punkt im Objektraum] der tiefsten Stellen
+var out = [], dir, j; for (dir = 0; dir < 2; dir++) { var X = dir ? q : p, Y = dir ? p : q, V = dir ? pr.qs : sk, A = dir ? pr.c : pr.a, M = dir ? pr.mc : pr.ma, E = [], g = gap0(X) * 0.75; for (j = 0; j < V.length; j++) { if (M[j] || A[j] - pr.trav > g) continue; var w = toWorld(X, V[j]), d = obst(Y, w); if (d > -g) E.push([w, d]); }
+if (!E.length) continue; E.sort(function (a, b) { return b[1] - a[1]; }); if (E.length > 24) E.length = 24; choose(E, many || (G.weak ? 3 : 5)).forEach(function (e) { var f = dig(X, Y, e[0], e[1], g * 0.6); if (f[1] > -0.3 * g && f[1] > e[1]) out.push([dir, local(X, f[0]), f[1]]); }); }
+pr.xp = out; return out;
+}
+function local(p, w) { var v = mtv(p.R, [w[0] - p.p[0], w[1] - p.p[1], w[2] - p.p[2]]); return [v[0] / p.s, v[1] / p.s, v[2] / p.s]; }
+P.detect = function (b, o, pr, mvd) {
+var p = b.p, q = pr.q, hin = pr.hin = b.pv && q === b.par, was = 0.03 * min(p.size, q.size) + 0.035, dir, j, w, d, E = [], R = p.R, R0 = b.R0, til = hin && R0[1] * R[1] + R0[4] * R[4] + R0[7] * R[7] < 0.99, x, y; pr.f = pr.trav; pr.ft = b.t; pr.lo = 1e9; pr.mk = false; if (o || pr.moved) pr.wq = null; pr.moved = !!o; if (!pr.wq && !o) pr.wq = pr.qs.map(function (v) { return toWorld(q, v); });
+for (dir = 0; dir < 2; dir++) { var A = dir ? pr.c : pr.a, M = dir ? pr.mc : pr.ma, X = dir ? q : p, Y = dir ? p : q, V = dir ? pr.qs : b.sk;
+for (j = 0; j < V.length; j++) {
+if (pr.trav < A[j]) { if (A[j] < pr.lo) pr.lo = A[j]; continue; } w = dir ? (pr.wq ? pr.wq[j] : toWorld(q, V[j])) : toWorld(p, V[j]); d = obst(Y, w); if (d < 0 && -d * 0.7 > mvd) { A[j] = pr.trav - d * 0.7 - mvd; if (A[j] < pr.lo) pr.lo = A[j]; M[j] = 0; continue; }
+if (X.bit && X.bit.skn !== X.bit.left && eat(X.bit, V[j][0], V[j][1], V[j][2]) < 0) { A[j] = 1e18; continue; } if (pr.first && d > was) M[j] = 1; if (M[j]) { if (d > 0) { pr.mk = true; continue; } M[j] = 0; } // steckte schon vorher ineinander: erst herauslassen
+if (hin) { x = [w[0] - b.pw[0], w[1] - b.pw[1], w[2] - b.pw[2]]; y = b.dir ? dot(x, b.dir) : 0; if (y > -0.1 * p.size) { if (!til || dot(x, x) < 0.04 * p.size * p.size) continue; if (d > -0.01 * p.size) b.off = true; } } E.push([w, d, dir, V[j]]);
+} }
+pr.first = false; if (pr.xp && !hin) for (j = 0; j < pr.xp.length; j++) { dir = pr.xp[j][0]; w = toWorld(dir ? q : p, pr.xp[j][1]); d = obst(dir ? p : q, w); if (-d * 0.7 < mvd && obst(dir ? q : p, w) > -0.03 * (dir ? q : p).size) E.push([w, d, dir, pr.xp[j][1]]); }
+pr.near = E.length > 0 || pr.lo < pr.trav + 0.5 * max(gap0(p), gap0(q));
+pr.E = choose(E, G.weak ? 8 : 10).map(function (e) { var y = e[2] ? p : q, m = obstN(y, e[0], e[1]); if (!m) m = e[2] ? [-b.up[0], -b.up[1], -b.up[2]] : b.up.slice(); return { d: e[2], L: e[3], Y: local(y, e[0]), t: e[1], n: e[2] ? [-m[0], -m[1], -m[2]] : m }; });
+};
+P.sim = function (L, h) {
+var g = this.world.planet, C = [], self = this, i, j, k, c, b, o, p, q, d, w, r, n = [0, 0, 0], it, KN = [], E;
+for (i = 0; i < L.length; i++) { // Schwerkraft
+b = L[i]; p = b.p; var up = b.up = G.norm(b.x), R = p.R, gr = min(70, 9 + p.size * 0.9), vmax = max(22, p.size * 9), lv = b.lv = sqrt(dot(b.x, b.x)); if (lv < 30) gr *= lv / 30; b.gr = gr; b.t += h; b.n = 0; b.touch = b.tq = 0; b.gnd = false; b.deep = 0; b.on = [];
+for (k = 0; k < 3; k++) { b.v[k] = (b.v[k] - up[k] * gr * h) * (1 - 0.06 * h); b.w[k] *= 1 - 0.35 * h; } k = sqrt(dot(b.v, b.v)); if (k > vmax) { k = vmax / k; b.v[0] *= k; b.v[1] *= k; b.v[2] *= k; }
+b.I = G.mul3(G.mul3(R, b.Ii), [R[0], R[3], R[6], R[1], R[4], R[7], R[2], R[5], R[8]]); b.slop = 0.012 * p.size + 0.01;
+if (b.tip) { if (b.lean || dot(mv(R, b.tip.up), up) < b.tip.c || b.t > 6) b.tip = null; else { k = b.tip.k * gr * h; w = mv(b.I, b.tip.ax); q = sqrt(dot(w, w)); if (q * k > 1.6 * h) k = 1.6 * h / q; for (j = 0; j < 3; j++) b.w[j] += w[j] * k; } }
+b.th = (sqrt(dot(b.v, b.v)) + sqrt(dot(b.w, b.w)) * b.r) * h; b.trav += b.th;
+}
+function con(b, o, w, n, gap, q) { // n zeigt weg vom anderen, also in die Richtung, in die b ausweicht
+var r = [w[0] - b.x[0], w[1] - b.x[1], w[2] - b.x[2]], v = vel(b, r), s = null, u, vn; if (o) { s = [w[0] - o.x[0], w[1] - o.x[1], w[2] - o.x[2]]; u = vel(o, s); v = [v[0] - u[0], v[1] - u[1], v[2] - u[2]]; } vn = dot(v, n);
+var sl = q ? min(b.slop, 0.012 * q.size + 0.01) * 0.7 : b.slop, e = vn < -2.5 && gap < -vn * h ? -vn * 0.16 : 0, tg = gap > 0 ? -gap / h : min(max(0, -gap - sl) * 7, 1.2 + b.p.size * 0.5), z = dot(n, b.up);
+c = { b: b, o: o, q: q, r: r, s: s, n: n, d: -gap, e: gap > 0 ? e || tg : max(e, tg), vn: vn, j: 0, f: 0, ka: stiff(b, r, n), kb: 0, ma: 1, mb: 0, fix: 0 };
+if (o) { var ia = b.im, ib = o.im; c.ma = ib > ia * 12 ? 1 : ia > ib * 12 ? ib * 12 / ia : 1; c.mb = ib > ia * 12 ? ia * 12 / ib : 1; c.ka *= c.ma; c.kb = stiff(o, s, n) * c.mb; c.up = z; } // sehr ungleiche Massen etwas angleichen, sonst zappelt es
+C.push(c); if (gap < sl) { b.touch++; if (!q || q !== b.par) b.tq++; if (-gap > b.deep && q) b.deep = -gap; if (q) { if (b.on.indexOf(q) < 0) b.on.push(q); if (q !== b.par && !b.lean && mass0(q) * 3 > 1 / b.im) b.lean = true; } else b.gnd = true; if (o) { o.touch++; if (o.on.indexOf(b.p) < 0) o.on.push(b.p); if (o.im > b.im * 0.33) o.lean = true; if (-gap > o.deep) o.deep = -gap; } } return c;
+}
+for (i = 0; i < L.length; i++) { // Berührungen mit der Erde. Kaum bewegt? Dann gelten die Berührpunkte von eben weiter
+b = L[i]; p = b.p; if (b.scan < 0 || b.trav - b.scan > b.mg || b.scanN !== this.scanN || b.t - b.scanT > 0.4) this.around(p); if (!b.sk) { b.sk = skin(p); var S = b.pts.slice(), st = Math.ceil(b.sk.length / (G.weak ? 30 : 60)); for (j = 0; j < b.sk.length; j += st) S.push(b.sk[j]); b.gp = S; b.ga = new Float64Array(S.length); }
+if (!b.gE || b.trav - b.gf > 0.4 * b.slop || b.t - b.gt > 0.15) { b.gf = b.trav; b.gt = b.t; E = []; for (j = 0; j < b.gp.length; j++) { if (b.trav < b.ga[j]) continue; w = toWorld(p, b.gp[j]); EV++; d = g.dens(w[0], w[1], w[2]); if (d < 0 && -d * 0.5 > b.th) { b.ga[j] = b.trav - d * 0.5; continue; } E.push([w, d, b.gp[j]]); }
+b.gE = choose(E, G.weak ? 9 : 14).map(function (x) { if (!g.normal(x[0][0], x[0][1], x[0][2], n)) n = b.up.slice(); return { L: x[2], w: x[0], d: x[1], n: dot(n, b.up) < -0.2 ? b.up.slice() : n.slice() }; }); }
+for (j = 0; j < b.gE.length; j++) { E = b.gE[j]; w = toWorld(p, E.L); con(b, null, w, E.n, (w[0] - E.w[0]) * E.n[0] + (w[1] - E.w[1]) * E.n[1] + (w[2] - E.w[2]) * E.n[2] - E.d, null); }
+}
+var PB = G.weak ? 1 : 2; // so viele Feinsuchen je Teilschritt
+for (i = 0; i < L.length; i++) { // Berührungen mit anderen Objekten, in beide Richtungen
+b = L[i]; p = b.p; for (k = 0; k < b.prs.length; k++) {
+var pr = b.prs[k]; q = pr.q; if (q.st === 2) continue; o = q.body && !q.body.end ? q.body : null; if (o && !o.up) o = null; if (o && o.pv && o.par === p) continue; if (!pr.a) { if (q.bz) G.thaw(q); pr.a = new Float64Array(b.sk.length); pr.qs = skin(q); pr.c = new Float64Array(pr.qs.length); pr.ma = new Uint8Array(b.sk.length); pr.mc = new Uint8Array(pr.qs.length); pr.f = -1; }
+var mvd = b.th + (o ? o.th : 0), light = !o && this.canKnock(p, q), sl = 0.012 * min(p.size, q.size) + 0.01; pr.trav += mvd; if (pr.f >= 0 && !pr.E.length && !pr.hin && !pr.mk && !(pr.xp && pr.xp.length) && pr.trav < pr.lo) { if (o) pr.wq = null; pr.moved = pr.moved || !!o; continue; } if (pr.f < 0 || pr.trav - pr.f > 0.35 * sl || b.t - pr.ft > 0.2) this.detect(b, o, pr, mvd);
+if (pr.near && !pr.hin && PB > 0 && (pr.px === undefined || (b.t - pr.px > 0.12 && pr.trav - pr.pt > 0.2 * sl))) { PB--; pr.px = b.t; pr.pt = pr.trav; probe(pr, p, q, b.sk); pr.f = -1; }
+for (j = 0; j < pr.E.length; j++) { E = pr.E[j]; w = toWorld(E.d ? q : p, E.L); r = toWorld(E.d ? p : q, E.Y); d = (w[0] - r[0]) * E.n[0] + (w[1] - r[1]) * E.n[1] + (w[2] - r[2]) * E.n[2]; c = con(b, o, w, E.n, (E.d ? -d : d) - E.t, q); if (light && c.vn < -0.7) { KN.push([q, c]); c.skip = true; } }
+}
+}
+KN.forEach(function (x) { var q = x[0]; if (q.fall || q.st === 2) return; self.wake(q, { hit: true }); if (q.body) { q.body.up = null; q.kn = (q.kn || 0) + 1; self.release([q]); } }); if (KN.length) C = C.filter(function (c) { return !c.skip || !c.q.body; });
+for (i = 0; i < L.length; i++) { b = L[i]; b.K = null; if (!b.pv) continue; p = b.p; R = p.R; // Bruchkante als Gelenk
+var pr1 = b.pr = mv(R, [(b.pv[0] - b.com[0]) * p.s, (b.pv[1] - b.com[1]) * p.s, (b.pv[2] - b.com[2]) * p.s]), Q = []; b.pe = [b.pw[0] - b.x[0] - pr1[0], b.pw[1] - b.x[1] - pr1[1], b.pw[2] - b.x[2] - pr1[2]]; for (j = 0; j < 3; j++) { var ey = [j === 0 ? 1 : 0, j === 1 ? 1 : 0, j === 2 ? 1 : 0], ce = cross(mv(b.I, cross(pr1, ey)), pr1); Q.push([ey[0] + ce[0], ey[1] + ce[1], ey[2] + ce[2]]); } b.K = inv3([Q[0][0], Q[1][0], Q[2][0], Q[0][1], Q[1][1], Q[2][1], Q[0][2], Q[1][2], Q[2][2]]);
+if (b.R0[1] * R[1] + b.R0[4] * R[4] + b.R0[7] * R[7] < 0.5 || b.tq > 1 || b.off || b.t > 7 || (b.par && b.par.st === 2)) { b.pv = null; b.K = null; }
+}
+var IT = 8; for (it = 0; it < IT; it++) {
+for (i = 0; i < L.length; i++) { b = L[i]; if (!b.K) continue; var v0 = vel(b, b.pr), J = mv(b.K, [b.pe[0] * 6 - v0[0], b.pe[1] * 6 - v0[1], b.pe[2] * 6 - v0[2]]), a0 = mv(b.I, cross(b.pr, J)); for (k = 0; k < 3; k++) { b.v[k] += J[k]; b.w[k] += a0[k]; } }
+for (i = 0; i < C.length; i++) {
+c = C[i]; b = c.b; o = c.o; var ma = c.ma, mb = c.mb; if (o && it > 3) { if (c.up > 0.3 && o.gnd) mb = 0; else if (c.up < -0.3 && b.gnd) ma = 0; } // was fest am Boden liegt, trägt
+var v = vel(b, c.r), u; if (o) { u = vel(o, c.s); v[0] -= u[0]; v[1] -= u[1]; v[2] -= u[2]; } var vn = dot(v, c.n), K = (ma ? c.ka : 0) + (mb ? c.kb : 0), jj = (c.e - vn) / K, j0 = c.j; c.j = max(0, j0 + jj); jj = c.j - j0; if (jj) { if (ma) push(b, c.r, c.n, jj * ma); if (o && mb) push(o, c.s, c.n, -jj * mb); }
+if (c.d < -c.b.slop) continue; v = vel(b, c.r); if (o) { u = vel(o, c.s); v[0] -= u[0]; v[1] -= u[1]; v[2] -= u[2]; } vn = dot(v, c.n); var t = [v[0] - c.n[0] * vn, v[1] - c.n[1] * vn, v[2] - c.n[2] * vn], vt = sqrt(dot(t, t)); if (vt > 1e-5) { t = [t[0] / vt, t[1] / vt, t[2] / vt]; var kt = (ma ? stiff(b, c.r, t) * ma : 0) + (o && mb ? stiff(o, c.s, t) * mb : 0), jt = min(vt / kt, c.j * 0.65 - c.f); if (jt > 0) { c.f += jt; if (ma) push(b, c.r, t, -jt * ma); if (o && mb) push(o, c.s, t, jt * mb); } }
+}
+}
+for (i = 0; i < L.length; i++) L[i].hp = null; C.forEach(function (c) { if (c.d > -0.5 * c.b.slop && -c.vn > (c.b.hp ? -c.b.hp.vn : 0)) c.b.hp = c; if (!c.o && c.q && c.j && self.canKnock(c.b.p, c.q)) { var a = sqrt(max(0, 1 - dot(c.n, c.b.up) * dot(c.n, c.b.up))); if (c.j * a > 1.2 * mass(c.q) * c.b.gr * h) c.shove = true; } }); C.forEach(function (c) { if (c.shove && !c.q.fall) { self.wake(c.q, { hit: true }); if (c.q.body) { c.q.body.up = null; c.q.kn = (c.q.kn || 0) + 1; self.release([c.q]); } } });
+for (i = 0; i < L.length; i++) { b = L[i]; if (!this.advance(b, h)) b.end = true; }
+};
+P.canKnock = function (p, q) { // Autos, Laternen, Bäume, Bänke ja – Häuser stehen fest
+if (q.fall || q.st === 2 || q.fixed || q.buried || (q.kn || 0) > 5 || (p.body && p.body.par === q)) return false; var m = mass0(q); return m < 40 && m * 2.2 < mass(p) && this.bodies() < (G.weak ? 8 : 20);
+};
+P.advance = function (b, h) { // Bewegung ausführen; false = liegt still oder ist verloren
+var p = b.p, R = p.R, k, w, up = b.up, hp = b.hp, wl, wm;
+if (hp && -hp.vn > 1.6 + p.size * 0.25 && b.t - b.hit > 0.3) { b.hit = b.t; this.emit('hit', { prop: p, p: [b.x[0] + hp.r[0], b.x[1] + hp.r[1], b.x[2] + hp.r[2]], v: -hp.vn, q: hp.q }); }
+if (b.touch) { var dm = 1 - 2.2 * h; for (k = 0; k < 3; k++) b.w[k] *= dm; b.air = 0; b.ons = b.on; } else b.air += h;
+wl = sqrt(dot(b.w, b.w)); wm = min(9, 0.3 / h); if (wl > wm) for (k = 0; k < 3; k++) b.w[k] *= wm / wl; for (k = 0; k < 3; k++) b.x[k] += b.v[k] * h; p.R = R = turn(R, b.w, h); w = mv(R, b.com); for (k = 0; k < 3; k++) p.p[k] = b.x[k] - w[k] * p.s; p.fell = max(p.fell, dot(b.x0, up) - dot(b.x, up)); p.cen = p.mid ? toWorld(p, p.mid) : toWorld(p, [(p.T.mn[0] + p.T.mx[0]) / 2, p.T.cy, (p.T.mn[2] + p.T.mx[2]) / 2]);
+b.calm += h; if (b.calm > 0.4) { b.st = 0; if (b.sx && b.touch) { var x = b.sx, y = b.sR, mo = sqrt((x[0] - b.x[0]) * (x[0] - b.x[0]) + (x[1] - b.x[1]) * (x[1] - b.x[1]) + (x[2] - b.x[2]) * (x[2] - b.x[2])), ro = 0; for (k = 0; k < 9; k++) ro += y[k] * R[k]; if ((!b.tip && mo < 0.012 * p.size + 0.006 && ro > 2.9995) || (b.t > 9 && mo < 0.05 * p.size)) b.st = 1; } b.sx = b.x.slice(); b.sR = R.slice(); b.calm = 0; }
+if (b.st) { var ok = b.deep < 0.03 * p.size + 0.04 || b.t > 12; b.on.forEach(function (q) { if (q.body && !q.body.end && !q.body.st) ok = false; }); if (ok || b.t > 16) return false; } else if (b.t > 18 && b.touch) return false; if (b.t > 40) return false;
+if (p.T.o.cake && b.lv < 4 + p.size) return false; // Schätze ohne Boden sammeln sich im Erdmittelpunkt, dort ist es schwerelos
+if (!b.touch && p.fell > 70 + p.size * 30 + this.pl.eye * 12 && !p.T.o.cake) { p.st = 2; this.emit('lost', p); return false; } return true;
+};
+P.overlap = function (p, b, tol) { // tiefste Stelle, an der p in einem anderen Objekt steckt: [Tiefe, Richtung heraus]
+var best = tol, r = null, i, j, k, q, d, w, S = skin(p), n; for (i = 0; i < b.prs.length; i++) { k = b.prs[i]; q = k.q; if (q.st === 2 || !k.a || !k.near || (q.body && !q.body.end)) continue; for (j = 0; j < S.length; j++) { if (k.ma[j]) continue; w = toWorld(p, S[j]); d = obst(q, w); if (d > best && (n = obstN(q, w))) { best = d; r = [d, n]; } } for (j = 0; j < k.qs.length; j++) { if (k.mc[j]) continue; w = toWorld(q, k.qs[j]); d = obst(p, w); if (d > best && (n = obstN(p, w))) { best = d; r = [d, [-n[0], -n[1], -n[2]]]; } }
+if (k.near) probe(k, p, q, S, 8).forEach(function (x) { var w = toWorld(x[0] ? q : p, x[1]), d = obst(x[0] ? p : q, w), n; if (d > best && (n = obstN(x[0] ? p : q, w))) { best = d; r = [d, x[0] ? [-n[0], -n[1], -n[2]] : n]; } }); } return r;
+};
+P.pull = function (p, b) { // Sicherheitsnetz: Was beim Liegenbleiben doch noch in etwas steckt, wird herausgeschoben
+var i, k, r, tol = 0.02 * p.size + 0.03, up = G.norm(p.p); for (i = 0; i < 24; i++) { r = this.overlap(p, b, tol); if (!r) return i; for (k = 0; k < 3; k++) { var m = (r[1][k] + up[k] * i * 0.08) * r[0] * 0.9; p.p[k] += m; p.cen[k] += m; } } return i;
+};
+P.under = function (p) { var self = this, L = []; if (SOFT[p.T.id] || p.size < this.pl.eye * 0.02) return L; var H = hull(p.T); this.near.forEach(function (q) { if (q === p || q.fall || q.size < p.size * 0.4 || !hard(q)) return; var x = q.cen[0] - p.cen[0], y = q.cen[1] - p.cen[1], z = q.cen[2] - p.cen[2], u = p.up, v = x * u[0] + y * u[1] + z * u[2], hz = sqrt(max(0, x * x + y * y + z * z - v * v)); if (hz > p.rad + q.size * 1.5 || v > q.size + p.size) return; for (var i = 0; i < H.length; i++) if (obst(q, toWorld(p, H[i])) > 0.02 * p.size) return; L.push(q); }); void self; return L; };
 P.simDrop = function (p, dt) {
-p.fall += (10 + p.size * 3) * dt; var mv0 = p.fall * dt, air = this.gap(p, mv0 * 1.2 + 0.1); p.fell += mv0; if (air < mv0) { this.moveProp(p, -max(0, air)); lean(p, this.world.planet); return false; }
+p.fall += (10 + p.size * 3) * dt; var mv0 = p.fall * dt, air = this.gap(p, mv0 * 1.2 + 0.1), on = null, i, j, k, w, t, d, H, u = p.up; if (!p.dl) p.dl = this.under(p); p.fell += mv0;
+if (p.dl.length) { H = hull(p.T); for (i = 0; i < p.dl.length; i++) for (j = 0; j < H.length; j++) { if (p.bit && eat(p.bit, H[j][0], H[j][1], H[j][2]) < 0) continue; w = toWorld(p, H[j]); t = 0; for (k = 0; k < 7 && t < mv0 && t < air; k++) { d = obst(p.dl[i], [w[0] - u[0] * t, w[1] - u[1] * t, w[2] - u[2] * t]); if (d > -0.01 * p.size - 0.004) { air = t; on = p.dl[i]; break; } t -= d * 0.8; } } }
+if (air < mv0) { this.moveProp(p, -max(0, air)); p.dl = null; if (on && on.st !== 2) { p.on = [on]; p.settled = true; } else lean(p, this.world.planet); return false; }
 this.moveProp(p, -mv0); if (p.T.o.cake) return sqrt(dot(p.p, p.p)) > 4 + p.size; if (p.fell > 60 + p.size * 30 + this.pl.eye * 12) { p.st = 2; this.emit('lost', p); return false; } return true;
 };
 function lean(p, g) { var u = G.norm(p.p), n = [0, 0, 0], h = max(g.h * 0.5, p.size * 0.15); if (!g.normal(p.p[0] + u[0] * h, p.p[1] + u[1] * h, p.p[2] + u[2] * h, n)) return; var c = dot(n, u); if (c < 0.3) return; var a = cross(u, n), l = sqrt(dot(a, a)); if (l < 0.05) return; var w = min(Math.asin(min(1, l)), 0.7); p.R = turn(p.R, [a[0] / l * w, a[1] / l * w, a[2] / l * w], 1); p.tilt = true; fitBox(p); }
+P.ready = function (dt) { // in Ruhe schon die Prüfpunkte der Dinge ringsum vorbereiten, damit es beim Umfallen nicht ruckelt
+this.readyT = (this.readyT || 0) - dt; if (this.readyT > 0) return; this.readyT = 0.25; for (var i = 0; i < this.near.length; i++) { var q = this.near[i]; if (!q.T.srf && q.size > this.pl.eye * 0.1 && hard(q)) { surf(q.T, G.weak ? 180 : 230); return; } }
+};
 P.stepFalling = function (dt) {
-var F = this.falling, i, p, k, n, h; if (!F.length) return; h = G.weak ? 1 / 40 : 1 / 80; n = min(G.weak ? 3 : 4, max(1, Math.ceil(dt / h - 0.2))); h = min(h * 1.15, dt / n);
+var F = this.falling, i, p, k, n, h, L, Q = this.later, b, ev0 = EV; while (Q && Q.length && (this.bodies() < this.maxBodies() || this.time - Q[0].t > 5)) { k = Q.shift(); if (k.p.st !== 2 && !k.p.fall) { k.o.now = true; this.wake(k.p, k.o); } } if (!F.length) return this.ready(dt); h = G.weak ? 1 / 40 : 1 / 80; n = min(G.weak ? 3 : 4, max(1, Math.ceil(dt / h - 0.2))); h = min(h * 1.15, dt / n);
+for (i = 0; i < F.length; i++) if (F[i].body && F[i].st !== 2) F[i].body.end = false; for (k = 0; k < n; k++) { L = []; for (i = 0; i < F.length; i++) { b = F[i].body; if (b && !b.end && F[i].st !== 2) L.push(b); } if (L.length) this.sim(L, h); if (EV - ev0 > (G.weak ? 900 : 7000)) break; } // zu viel auf einmal: lieber etwas langsamer fallen als ruckeln
 for (i = F.length - 1; i >= 0; i--) {
-p = F[i]; if (p.st === 2) { F.splice(i, 1); p.fall = 0; p.body = null; continue; } var go = true; if (p.body) { for (k = 0; k < n && go; k++) go = this.simBody(p, h); } else go = this.simDrop(p, dt); if (go) continue;
-F.splice(i, 1); p.fall = 0; p.moved = true; p.up = G.norm(p.p); if (p.st === 2) { p.body = null; continue; } if (p.body) { p.on = p.body.on && p.body.on.length ? p.body.on : null; p.settled = true; p.body = null; } p.tilt = p.R[1] * p.up[0] + p.R[4] * p.up[1] + p.R[7] * p.up[2] < 0.995; if (p.bit) p.bit.footOk = false; this.emit('landed', p);
+p = F[i]; if (p.st === 2) { F.splice(i, 1); p.fall = 0; p.body = null; continue; } b = p.body; if (b ? !b.end : this.simDrop(p, dt)) continue;
+F.splice(i, 1); p.fall = 0; p.moved = true; p.up = G.norm(p.p); if (p.st === 2) { p.body = null; continue; } this.scanN = (this.scanN || 0) + 1; if (b) { this.pull(p, b); p.on = b.ons && b.ons.length ? b.ons.filter(function (q) { return q.st !== 2; }) : null; if (p.on && !p.on.length) p.on = null; p.settled = true; p.body = null; } p.tilt = p.R[1] * p.up[0] + p.R[4] * p.up[1] + p.R[7] * p.up[2] < 0.995; if (p.bit) p.bit.footOk = false; this.emit('landed', p);
 }
 };
-P.release = function (q) { for (var i = 0; i < this.near.length; i++) { var p = this.near[i]; if (p.on && p.st !== 2 && !p.fall && p.on.indexOf(q) >= 0) this.wake(p, {}); } };
-G.phys = { hull: hull, feet: feet, masses: masses, obst: obst };
+P.release = function (L) { if (!L.length) return; var i, k, p, A = this.near; for (i = 0; i < A.length; i++) { p = A[i]; if (!p.on || p.st === 2 || p.fall) continue; for (k = 0; k < p.on.length; k++) if (L.indexOf(p.on[k]) >= 0) { this.wake(p, {}); break; } } };
+P.recheck = function (q) { for (var i = 0; i < this.near.length; i++) { var p = this.near[i]; if (p.on && p.st !== 2 && !p.fall && p.on.indexOf(q) >= 0) this.support(p); } }; // q wurde nur angebissen: hält es noch?
+P.untangle = function () { var self = this, W = this.world.props, L = W.filter(function (p) { return p.st !== 2 && !p.fall && p.settled && !p.T.o.cake; }); L.forEach(function (p) { var m = p.bz && G.thaw(p), S = skin(p), lim = 0.05 * p.size + 0.05, i, j, q, d; void m; for (i = 0; i < W.length; i++) { q = W[i]; if (q === p || q.size < p.size * 0.05 || !hard(q)) continue; d = p.size + q.size; if (abs(q.cen[0] - p.cen[0]) > d * 1.74 || abs(q.cen[1] - p.cen[1]) > d * 1.74 || abs(q.cen[2] - p.cen[2]) > d * 1.74) continue; for (j = 0; j < S.length; j++) if (obst(q, toWorld(p, S[j])) > lim) { self.wake(p, { free: true }); return; } } }); };
+G.phys = { ev: function () { var e = EV; EV = 0; return e; }, hull: hull, feet: feet, masses: masses, obst: obst, skin: skin, surf: surf };
 })();
 ;
 (function () {
@@ -2687,7 +2811,7 @@ for (i = 0; i < W.length; i++) if (W[i].bz && W[i].st !== 2 && (s = seen(W[i], q
 if (top && ts > 0.02 && (L.length < max - 4 || ts > bs * 1.6)) { G.thaw(top); return; } // was man gut sieht, soll wach sein
 for (i = L.length - 1; i >= 0; i--) { p = L[i]; if (!p.bit.z && !p.fall && t - p.bit.last > 1.5) { pack(p.bit); return; } } return; // Ruhe: schon einmal fürs Speichern packen
 }
-busy = []; this.falling.forEach(function (f) { if (f.body) busy = busy.concat(f.body.obs); });
+busy = this.holds();
 for (i = L.length - 1; i >= 0; i--) { p = L[i]; if (p.st === 2) { L.splice(i, 1); this.emit('lost', p); return; } if (p.fall || busy.indexOf(p) >= 0 || t - p.bit.last < 1 || (this.aim && this.aim.prop === p)) continue; s = seen(p, q); if (s < bs) { bs = s; old = p; } }
 if (old) this.freeze(old);
 };
