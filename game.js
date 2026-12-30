@@ -624,12 +624,12 @@ T.cy = (T.mn[1] + T.mx[1]) / 2;
 T.h = T.mx[1];
 return T;
 };
-G.typeGrid = function (T) {
-if (T.grid) return T.grid;
-var n = T.o.n || (T.size > 2.5 ? 38 : 30), P = T.prims;
-if (G.lowPoly) n = Math.min(n, 34);
-var c = T.size * 2 / n, ox = T.mn[0] - c * 1.5, oy = T.mn[1] - c * 1.5, oz = T.mn[2] - c * 1.5;
-var nx = Math.ceil((T.mx[0] - T.mn[0]) / c) + 4, ny = Math.ceil((T.mx[1] - T.mn[1]) / c) + 4, nz = Math.ceil((T.mx[2] - T.mn[2]) / c) + 4;
+G.gridDims = function (T, n) { var c = T.size * 2 / n; return { n: n, c: c, ox: T.mn[0] - c * 1.5, oy: T.mn[1] - c * 1.5, oz: T.mn[2] - c * 1.5, nx: Math.ceil((T.mx[0] - T.mn[0]) / c) + 4, ny: Math.ceil((T.mx[1] - T.mn[1]) / c) + 4, nz: Math.ceil((T.mx[2] - T.mn[2]) / c) + 4 }; };
+G.typeGrid = function (T, want) { // want = Feinheit eines anderen Geräts (nur beim Laden)
+if (T.grid && (!want || want === T.grid.n)) return T.grid;
+var n = T.o.n || (T.size > 2.5 ? 38 : 30), P = T.prims, R0;
+if (G.lowPoly) n = Math.min(n, 34); if (want) n = want;
+var D = G.gridDims(T, n), c = D.c, ox = D.ox, oy = D.oy, oz = D.oz, nx = D.nx, ny = D.ny, nz = D.nz;
 var N = nx * ny * nz, d = new Uint8Array(N).fill(255), i, solid = 0, x, y, z, s;
 for (var p = 0; p < P.length; p++) {
 var q = P[p], R = q.R, ex, ey, ez, A = q.k === 't' ? q.a + q.b : q.a, B = q.b, C = q.k === 't' ? q.a + q.b : q.c; if (q.k === 'c') A = C = Math.max(q.a, q.r2 || 0);
@@ -639,8 +639,8 @@ for (z = z0; z <= z1; z++) for (y = y0; y <= y1; y++) for (i = (z * ny + y) * nx
 }
 for (i = 0; i < N; i++) if (d[i] < 128) solid++;
 if (solid < 24) { solid = 0; for (i = 0; i < N; i++) { d[i] = Math.max(0, d[i] - 34); if (d[i] < 128) solid++; } solid = Math.max(1, solid); } // hauchdünnes etwas dicker rechnen, damit man auch davon abbeißen kann
-T.grid = { c: c, ox: ox, oy: oy, oz: oz, nx: nx, ny: ny, nz: nz, d: d, solid: solid };
-return T.grid;
+R0 = { n: n, c: c, ox: ox, oy: oy, oz: oz, nx: nx, ny: ny, nz: nz, d: d, solid: solid }; if (!want) T.grid = R0;
+return R0;
 };
 })();
 ;
@@ -1750,6 +1750,7 @@ Enc.prototype.bit = function (p, i, b) { var bd = Math.floor(this.range / 4096) 
 Enc.prototype.end = function () { for (var i = 0; i < 5; i++) this.sh(); return this.o; };
 function Dec(a) { this.a = a; this.p = 1; this.range = 0xFFFFFFFF; this.code = 0; for (var i = 0; i < 4; i++) this.code = this.code * 256 + (a[this.p++] || 0); }
 Dec.prototype.bit = function (p, i) { var bd = Math.floor(this.range / 4096) * p[i], b; if (this.code < bd) { this.range = bd; p[i] += (4096 - p[i]) >> 4; b = 0; } else { this.code -= bd; this.range -= bd; p[i] -= p[i] >> 4; b = 1; } while (this.range < 16777216) { this.range *= 256; this.code = this.code * 256 + (this.a[this.p++] || 0); } return b; };
+G.RC = { Enc: Enc, Dec: Dec, b64: b64, unb64: unb64 }; // auch für angebissene Objekte (keep.js)
 function prob() { var p = new Uint16Array(80).fill(2048); p[0] = p[1] = 4000; p[2] = 2600; return p; }
 function code(q, enc, dec) { // q: 4096 Stufen -8..8; Vorhersage aus drei Nachbarn
 var p = prob();
@@ -1789,7 +1790,7 @@ G.Planet = Planet;
 function Bitten(prop) {
 var T = prop.T, g = G.typeGrid(T); this.prop = prop; this.g = g;
 var n = g.nx * g.ny * g.nz; this.e = new Uint8Array(n); this.left = this.full = g.solid; this.dirty = true; this.meshDirty = true; this.last = 0;
-this.lo = [g.nx, g.ny, g.nz]; this.hi = [0, 0, 0]; this.mesh = null; this.weak = 0;
+this.lo = [g.nx, g.ny, g.nz]; this.hi = [0, 0, 0]; this.mesh = null; this.weak = 0; this.z = null;
 }
 var P = Bitten.prototype;
 P.bite = function (c, r) {
@@ -1804,7 +1805,7 @@ if (v > o) { this.e[i] = v; if (o < 128 && v >= 128) { if (g.d[i] < 128) cnt++; 
 }
 if (x0 < this.lo[0]) this.lo[0] = x0; if (y0 < this.lo[1]) this.lo[1] = y0; if (z0 < this.lo[2]) this.lo[2] = z0;
 if (x1 > this.hi[0]) this.hi[0] = x1; if (y1 > this.hi[1]) this.hi[1] = y1; if (z1 > this.hi[2]) this.hi[2] = z1;
-this.left -= cnt; this.dirty = this.meshDirty = true;
+this.left -= cnt; this.dirty = this.meshDirty = true; this.z = null; // z = gepackte Form, siehe keep.js
 return cnt / g.solid;
 };
 P.crumbs = function (r) { // Sind nur noch Brösel übrig, die man kaum treffen kann? r = Löffelradius im Objektraum. Randzellen ohne Füllung sind fast unsichtbar und zählen nur ein Viertel
@@ -2236,13 +2237,13 @@ this.nose = null; this.noseT = 0; this.warnT = 0; this.rush = 0; this.cherry = n
 var P = Game.prototype;
 P.emit = function (t, d) { this.events.push({ t: t, d: d }); };
 P.enter = function (world) {
-var w = this.world = world, g = w.planet, pl = this.pl, self = this, sv = this.saved, u = w.startDir, k; this.grow(); pl.eye = this.eyeT; this.saved = null;
+var w = this.world = world, g = w.planet, pl = this.pl, self = this, sv = this.saved, u = w.startDir, k; this.adopt(); this.bitten = []; this.falling = []; this.grow(); pl.eye = this.eyeT; this.saved = null;
 pl.up = u.slice(); var r = g.rad(u[0], u[1], u[2]); pl.p = u.map(function (v) { return v * r; }); var s = Math.sin(w.startYaw), c = Math.cos(w.startYaw); pl.fw = G.norm([w.startX[0] * s + w.startZ[0] * c, w.startX[1] * s + w.startZ[1] * c, w.startX[2] * s + w.startZ[2] * c]); pl.pitch = -0.22;
 if (sv) {
-g.load(sv.g); var e = sv.e || ''; for (k = 0; k < w.props.length; k++) if ((parseInt(e.charAt(k >> 2) || '0', 16) >> (k & 3)) & 1) w.props[k].st = 2;
-if (sv.p) { pl.p = sv.p.slice(0, 3); pl.up = G.norm(pl.p); pl.fw = sv.p.slice(3, 6); pl.fly = !!sv.p[6]; } w.props.forEach(function (p) { if (p.st === 0 && !p.fixed) { var h = g.h * 0.4; if (g.dens(p.p[0] - p.up[0] * h, p.p[1] - p.up[1] * h, p.p[2] - p.up[2] * h) < 0) self.settle(p, true); } });
+g.load(sv.g); var e = sv.e || ''; for (k = 0; k < w.props.length; k++) if ((parseInt(e.charAt(k >> 2) || '0', 16) >> (k & 3)) & 1) w.props[k].st = 2; if (sv.o) this.loadProps(sv.o);
+if (sv.p) { pl.p = sv.p.slice(0, 3); pl.up = G.norm(pl.p); pl.fw = sv.p.slice(3, 6); pl.fly = !!sv.p[6]; } w.props.forEach(function (p) { if (p.st === 0 && !p.fixed && !p.moved) { var h = g.h * 0.4; if (g.dens(p.p[0] - p.up[0] * h, p.p[1] - p.up[1] * h, p.p[2] - p.up[2] * h) < 0) self.settle(p, true); } });
 }
-this.fitGrid(); this.near = []; this.nearT = 0; this.falling = []; this.bitten = []; this.pointsSeen = this.points(); this.toolsSeen = this.toolCount(); this.tierSeen = this.tier; this.mile = Math.floor(g.fraction() / G.MILE.step + 1e-6); this.orient(1);
+this.fitGrid(); this.refreshNear(); this.nearT = 0; if (sv) { this.wakeBest(); this.rewake(); } this.pointsSeen = this.points(); this.toolsSeen = this.toolCount(); this.tierSeen = this.tier; this.mile = Math.floor(g.fraction() / G.MILE.step + 1e-6); this.orient(1);
 };
 P.fitGrid = function () { var g = this.world.planet, k = G.gridK || 4.8, n = 0; while (this.pl.eye > k * Math.pow(2, g.L) && g.L < 6) { g.coarsen(); n++; } if (n) this.emit('regrid'); return n; };
 P.grow = function () { this.P = G.progAt(this.total); this.tier = Math.min(4, Math.floor(this.P)); this.eyeT = G.eyeAt(this.P); };
@@ -2288,7 +2289,7 @@ this.near = n; if (a.length > this.world.n0) { var z = a.length; while (z > this
 P.rayProp = function (pr, o, d, max) {
 var br = pr.size * 1.75, ox = pr.cen[0] - o[0], oy = pr.cen[1] - o[1], oz = pr.cen[2] - o[2], b = ox * d[0] + oy * d[1] + oz * d[2], c = ox * ox + oy * oy + oz * oz - br * br;
 if (c > 0 && b < 0) return -1; var disc = b * b - c; if (disc < 0) return -1;
-disc = Math.sqrt(disc); var t = Math.max(0, b - disc), t1 = Math.min(max, b + disc); if (t > t1) return -1;
+disc = Math.sqrt(disc); var t = Math.max(0, b - disc), t1 = Math.min(max, b + disc); if (t > t1) return -1; if (pr.bz) G.thaw(pr);
 var L = this.toLocal(pr, [o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t]), D = this.toLocal(pr, [pr.p[0] + d[0], pr.p[1] + d[1], pr.p[2] + d[2]]), dl = [D[0] * pr.s, D[1] * pr.s, D[2] * pr.s], prims = pr.T.prims, s = 0, e = (t1 - t) / pr.s, B = pr.bit, min = Math.max(0.01, pr.T.size * 0.006);
 for (var i = 0; i < 48 && s < e; i++) {
 var x = L[0] + dl[0] * s, y = L[1] + dl[1] * s, z = L[2] + dl[2] * s, v = G.sdPrims(prims, x, y, z);
@@ -2316,7 +2317,7 @@ var a = this.computeAim(st), W = this.world, g = W.planet, tool = st.tool; this.
 var r = st.r, d = st.d, D = G.density(this.pl.eye), nominal = 2.0944 * r * r * d, unit = nominal * D * this.mul(4) * this.perk(), c = [a.p[0] + a.d[0] * r * 0.12, a.p[1] + a.d[1] * r * 0.12, a.p[2] + a.d[2] * r * 0.12], kcal = 0, main = null, extra = 0, gone = [], touched = [], hit = 0, water = false, i, p, rp = (2 * r + d) / 3, tiny = this.pl.eye * 0.02;
 var A = a.prop, solo = A && !A.cherry && A.size > rp * 0.3 && !this.flat(A, r);
 for (i = 0; i < this.near.length; i++) {
-p = this.near[i]; if (p.st === 2 || (solo && p !== A)) continue; var dx = p.cen[0] - c[0], dy = p.cen[1] - c[1], dz = p.cen[2] - c[2], dd = Math.sqrt(dx * dx + dy * dy + dz * dz), l; if (p !== A && dd > rp + p.size * 1.75) continue;
+p = this.near[i]; if (p.st === 2 || (solo && p !== A)) continue; var dx = p.cen[0] - c[0], dy = p.cen[1] - c[1], dz = p.cen[2] - c[2], dd = Math.sqrt(dx * dx + dy * dy + dz * dz), l; if (p !== A && dd > rp + p.size * 1.75) continue; if (p.bz) G.thaw(p);
 var whole = p.cherry || dd + p.size * 1.05 < rp * 1.1; if (!whole && p !== A) { if (p.size < rp * 0.3 && !p.buried) whole = dd < rp * 0.9; if (!whole && !this.flat(p, r)) continue; } if (p.cherry && p !== A && dd > rp + p.size) continue;
 var L = this.toLocal(p, c); if (!whole && p !== A && G.sdPrims(p.T.prims, L[0], L[1], L[2]) * p.s > rp * 0.95) continue;
 var vol = p.T.vol * p.s * p.s * p.s, left0 = p.bit ? p.bit.left / p.bit.g.solid : 1, frac = left0, near = p.T.prims.length > 1 ? G.nearestPrim(p.T.prims, L[0], L[1], L[2]) : null, fl = near && near.f && p === A ? G.FL[near.f] : p.fl;
@@ -2345,7 +2346,6 @@ kcal *= this.mul(4) * this.perk() * (1 + G.STREAK.step * this.streak) * (this.ru
 }
 kcal += extra; this.addKcal(kcal); if (gone.length) this.emit('eaten', gone);
 this.emit('bite', { p: a.p, c: c, r: r, f: main, kcal: kcal, prop: a.prop, water: water, cherry: !!(A && A.cherry) });
-if (this.bitten.length > (G.weak ? 32 : 90)) { var q = this.pl.p, old = null, bs = 1e9; this.bitten.forEach(function (p) { if (touched.indexOf(p) >= 0 || p.fall) return; var s = p.size / (Math.sqrt((p.cen[0] - q[0]) * (p.cen[0] - q[0]) + (p.cen[1] - q[1]) * (p.cen[1] - q[1]) + (p.cen[2] - q[2]) * (p.cen[2] - q[2])) + 0.01); if (s < bs) { bs = s; old = p; } }); if (old) { this.bitten.splice(this.bitten.indexOf(old), 1); old.st = 2; this.release(old); this.emit('lost', old); } }
 return kcal;
 };
 P.warn = function (w) { if (this.time > this.warnT) { this.warnT = this.time + 3; this.emit('warn', w); } };
@@ -2396,11 +2396,11 @@ var tu = g.ray([pl.p[0] + u[0] * hip, pl.p[1] + u[1] * hip, pl.p[2] + u[2] * hip
 for (i = 0; i < this.near.length; i++) {
 p = this.near[i]; if (p.st === 2 || !p.T.o.solid || p.fixed || p.fall || (p.buried && !p.T.o.cake)) continue; if (p.T.h * p.s < e * 0.42) continue;
 var hw = [pl.p[0] + u[0] * hip, pl.p[1] + u[1] * hip, pl.p[2] + u[2] * hip], L = this.toLocal(p, hw), T = p.T, pr = e * 0.16 / p.s, py = p.tilt ? pr : 0; if (L[1] < T.mn[1] - py || L[1] > T.mx[1] + py || L[0] < T.mn[0] - pr || L[0] > T.mx[0] + pr || L[2] < T.mn[2] - pr || L[2] > T.mx[2] + pr) continue;
-var sd = G.sdPrims(T.prims, L[0], L[1], L[2]); if (sd > pr) continue; if (p.bit && p.bit.eatenAt(L[0], L[1], L[2])) continue;
+var sd = G.sdPrims(T.prims, L[0], L[1], L[2]); if (sd > pr) continue; if (p.bz) G.thaw(p); if (p.bit && p.bit.eatenAt(L[0], L[1], L[2])) continue;
 var ee = 0.02 * T.size, gx = G.sdPrims(T.prims, L[0] + ee, L[1], L[2]) - G.sdPrims(T.prims, L[0] - ee, L[1], L[2]), gy = p.tilt ? G.sdPrims(T.prims, L[0], L[1] + ee, L[2]) - G.sdPrims(T.prims, L[0], L[1] - ee, L[2]) : 0, gz = G.sdPrims(T.prims, L[0], L[1], L[2] + ee) - G.sdPrims(T.prims, L[0], L[1], L[2] - ee), R = p.R, wx = R[0] * gx + R[1] * gy + R[2] * gz, wy = R[3] * gx + R[4] * gy + R[5] * gz, wz = R[6] * gx + R[7] * gy + R[8] * gz, gu = wx * u[0] + wy * u[1] + wz * u[2]; wx -= u[0] * gu; wy -= u[1] * gu; wz -= u[2] * gu;
 var gl = Math.sqrt(wx * wx + wy * wy + wz * wz); if (gl < 1e-5) { wx = hw[0] - p.cen[0]; wy = hw[1] - p.cen[1]; wz = hw[2] - p.cen[2]; gl = Math.sqrt(wx * wx + wy * wy + wz * wz) || 1; } var ps = Math.min((pr - sd) * p.s, sp * dt * 2 + 0.02) / gl; pl.p[0] += wx * ps; pl.p[1] += wy * ps; pl.p[2] += wz * ps;
 }
-this.stepFalling(dt);
+this.stepFalling(dt); this.page(dt);
 var st = this.stats(); this.aimT = (this.aimT || 0) - dt; if (this.aimT <= 0) { this.aimT = 0.05; this.computeAim(st); }
 if (inp.eat && !this.biting && !this.done) { this.biting = true; this.bit = false; this.phase = 0; this.emit('swing'); }
 if (this.biting) { this.phase += dt / st.cycle; if (!this.bit && this.phase >= G.BITE.at) { this.bit = true; this.bite(st); } if (this.phase >= 1) { if (inp.eat && !this.done) { this.phase -= 1; this.bit = false; this.emit('swing'); } else { this.biting = false; this.phase = 0; } } }
@@ -2425,7 +2425,8 @@ P.canTravel = function (P0) { var g = this.world.planet, c = P0.C; return !this.
 P.unstuck = function () { if (!this.goTo(G.norm(this.pl.p)) && this.lump) { var c = this.lump.cen, l = Math.sqrt(G.dot(c, c)) + this.pl.eye * 1.5, d = G.norm(c); this.pl.p = [d[0] * l, d[1] * l, d[2] * l]; this.flyT = 0; } };
 P.serialize = function () {
 var w = this.world, e = '', v = 0, i, n0 = w.n0, r3 = function (x) { return Math.round(x * 1000) / 1000; }, pl = this.pl; for (i = 0; i < n0; i++) { if (w.props[i].st === 2) v |= 1 << (i & 3); if ((i & 3) === 3 || i === n0 - 1) { e += v.toString(16); v = 0; } } e = e.replace(/0+$/, '');
-return { v: 3, total: this.total, ranks: this.ranks, tool: this.tool, found: this.found, time: Math.round(this.time), bites: this.bites, bakes: this.bakes, best: this.best || 0, done: this.done, w: { g: w.planet.save(), e: e, p: pl.p.concat(pl.fw).map(r3).concat([pl.fly ? 1 : 0]) } };
+var G1 = w.planet.save();
+return { v: 3, total: this.total, ranks: this.ranks, tool: this.tool, found: this.found, time: Math.round(this.time), bites: this.bites, bakes: this.bakes, best: this.best || 0, done: this.done, w: { g: G1, e: e, o: this.saveProps(Math.max(6e4, 94e4 - G1.m.length - G1.e.length)), p: pl.p.concat(pl.fw).map(r3).concat([pl.fly ? 1 : 0]) } };
 };
 P.restore = function (d) { if (!d || (d.v !== 2 && d.v !== 3)) return false; if (d.v === 2 && d.w) d.w.e = ''; /* alte Spielstände: andere Objektliste, die Erde selbst bleibt */ this.total = d.total; this.ranks = d.ranks; this.tool = d.tool; this.found = d.found; this.time = d.time; this.bites = d.bites; this.bakes = d.bakes || 0; this.best = d.best || 0; this.done = !!d.done; this.saved = d.w; this.grow(); return true; };
 P.rebake = function () { var n = new Game(); n.found = this.found; n.bakes = this.bakes + 1; n.best = Math.min(this.best || 1e9, Math.round(this.time)); n.time = 0; n.bites = 0; return n; };
@@ -2504,11 +2505,15 @@ while (a < b) { i = STK[a++]; x = i % nx; y = ((i / nx) | 0) % g.ny; z = (i / sl
 }
 function recount(p) { // Restmenge, Grenzen und Größe nach einer Teilung
 var B = p.bit, g = B.g, i, x, y, z, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9], n = 0; for (i = 0, z = 0; z < g.nz; z++) for (y = 0; y < g.ny; y++) for (x = 0; x < g.nx; x++, i++) { if (B.e[i] >= 128 || g.d[i] >= TH) continue; if (g.d[i] < 128) n++; if (x < lo[0]) lo[0] = x; if (y < lo[1]) lo[1] = y; if (z < lo[2]) lo[2] = z; if (x > hi[0]) hi[0] = x; if (y > hi[1]) hi[1] = y; if (z > hi[2]) hi[2] = z; }
-B.left = B.full = max(1, n); B.lo = [0, 0, 0]; B.hi = [g.nx, g.ny, g.nz]; B.dirty = B.meshDirty = true; B.footOk = false; if (hi[0] < lo[0]) return; var c = g.c, w = (hi[0] - lo[0] + 1) * c * p.s, h = (hi[1] - lo[1] + 1) * c * p.s, d = (hi[2] - lo[2] + 1) * c * p.s;
-p.size = 0.5 * max(w, h, d); p.rad = 0.5 * sqrt(w * w + d * d); p.mid = [g.ox + (lo[0] + hi[0]) / 2 * c, g.oy + (lo[1] + hi[1]) / 2 * c, g.oz + (lo[2] + hi[2]) / 2 * c]; p.cen = toWorld(p, p.mid);
+B.left = B.full = max(1, n); B.lo = [0, 0, 0]; B.hi = [g.nx, g.ny, g.nz]; B.dirty = B.meshDirty = true; B.footOk = false; B.z = null; if (hi[0] < lo[0]) return; p.box = lo.concat(hi, g.n); fitBox(p);
 }
+function fitBox(p) { // Größe und Mitte aus den belegten Zellen; ohne Teilung zählt die ganze Form
+var b = p.box, T = p.T; if (!b) { p.cen = toWorld(p, [(T.mn[0] + T.mx[0]) / 2, T.cy, (T.mn[2] + T.mx[2]) / 2]); return; } var g = G.gridDims(T, b[6]), c = g.c, w = (b[3] - b[0] + 1) * c * p.s, h = (b[4] - b[1] + 1) * c * p.s, d = (b[5] - b[2] + 1) * c * p.s;
+p.size = 0.5 * max(w, h, d); p.rad = 0.5 * sqrt(w * w + d * d); p.mid = [g.ox + (b[0] + b[3]) / 2 * c, g.oy + (b[1] + b[4]) / 2 * c, g.oz + (b[2] + b[5]) / 2 * c]; p.cen = toWorld(p, p.mid);
+}
+G.fitBox = fitBox;
 P.chunk = function (p, l) { // neues Objekt aus den Zellen mit Kennung l
-var q = { T: p.T, p: p.p.slice(), s: p.s, up: p.up.slice(), R: p.R.slice(), c1: p.c1, c2: p.c2, st: 1, buried: false, rad: p.rad, size: p.size, fl: p.fl, fixed: false, i: this.world.props.length, cen: p.cen.slice(), chunk: true, dyn: true, bat: null, cell: null, free: true }, b = q.bit = new G.Bitten(q), e = p.bit.e, f = b.e, N = f.length;
+var q = { T: p.T, p: p.p.slice(), s: p.s, up: p.up.slice(), R: p.R.slice(), c1: p.c1, c2: p.c2, st: 1, buried: false, rad: p.rad, size: p.size, fl: p.fl, fixed: false, i: this.world.props.length, cen: p.cen.slice(), chunk: true, src: p.chunk ? p.src : p.i, dyn: true, bat: null, cell: null, free: true }, b = q.bit = new G.Bitten(q), e = p.bit.e, f = b.e, N = f.length;
 for (var i = 0; i < N; i++) f[i] = LAB[i] === l ? e[i] : max(e[i], e[i] < 128 ? 255 : e[i]); b.last = this.time; recount(q); this.world.props.push(q); this.near.push(q); this.bitten.push(q); return q;
 };
 P.lost = function (p) { // Richtung (Welt), in der am meisten fehlt: dorthin kippt es
@@ -2538,7 +2543,7 @@ function flat(p, F, u) { // Punkte in ein Koordinatensystem mit "oben" = Weltobe
 var x = G.norm(cross(abs(u[0]) < 0.8 ? [1, 0, 0] : [0, 0, 1], u)), z = cross(x, u), c = function (v) { return [dot(v, x), dot(v, u), dot(v, z)]; }; return { F: F.map(c), c: c, back: function (o) { return mv(p.R, [x[0] * o[0] + z[0] * o[2], x[1] * o[0] + z[1] * o[2], x[2] * o[0] + z[2] * o[2]]); } };
 }
 P.support = function (p) {
-if (p.fall || p.fixed) return !!p.fall; if (p.bit) { p.bit.footOk = false; return this.check(p); }
+if (p.fall || p.fixed) return !!p.fall; if (p.bz) G.thaw(p); if (p.bit) { p.bit.footOk = false; return this.check(p); }
 if (p.size < this.pl.eye * (G.weak ? 0.3 : 0.16) || p.T.o.detail || this.bodies() >= this.maxBodies()) return p.tilt ? false : this.settle(p);
 var g = this.world.planet, up = G.norm(p.p), F = [], S = p.tilt ? hull(p.T) : feet(p.T), eps = 0.05 * p.size + 0.07, i, u = upLocal(p), lo = 1e9; if (p.tilt) { S.forEach(function (f) { lo = min(lo, dot(f, u)); }); S = S.filter(function (f) { return dot(f, u) < lo + p.T.size * 0.16; }); }
 for (i = 0; i < S.length; i++) { var w = toWorld(p, S[i]); if (g.dens(w[0] - up[0] * eps, w[1] - up[1] * eps, w[2] - up[2] * eps) > 0 || (p.on && this.leans(p, w, eps))) F.push(S[i]); }
@@ -2553,7 +2558,7 @@ if (!n) return null; X = S[0] / n; Y = S[1] / n; Z = S[2] / n; xx = xx / n - X *
 return { com: [g.ox + X * c, g.oy + Y * c, g.oz + Z * c], I: [(yy + zz) * c2, -xy * c2, -xz * c2, -xy * c2, (xx + zz) * c2, -yz * c2, -xz * c2, -yz * c2, (xx + yy) * c2], pts: extremes(L.length / 3, function (i, o) { o[0] = g.ox + L[i * 3] * c; o[1] = g.oy + L[i * 3 + 1] * c; o[2] = g.oz + L[i * 3 + 2] * c; }) };
 }
 P.wake = function (p, o) { // o: spin = Kipprichtung, pivot = Drehpunkt im Objektraum, par = Stück, von dem es abbrach
-if (p.fall || p.st === 2) return; o = o || {}; var full = this.bodies() >= this.maxBodies(), m = full ? null : masses(p); p.free = true; p.on = null; p.settled = false; p.up = G.norm(p.p);
+if (p.fall || p.st === 2) return; if (p.bz) G.thaw(p); p.moved = true; o = o || {}; var full = this.bodies() >= this.maxBodies(), m = full ? null : masses(p); p.free = true; p.on = null; p.settled = false; p.up = G.norm(p.p);
 if (!m) { p.fall = 0.01; p.fell = 0; this.falling.push(p); return; }
 var s2 = p.s * p.s, b = { com: m.com, Ii: inv3(m.I.map(function (v) { return v * s2; })), pts: m.pts, v: [0, 0, 0], w: [0, 0, 0], t: 0, calm: 0, hit: 0, r: 0, x: toWorld(p, m.com), R0: p.R, obs: [], par: o.par || null, air: 0 }, self = this, i; b.pts.forEach(function (q) { b.r = max(b.r, sqrt((q[0] - m.com[0]) * (q[0] - m.com[0]) + (q[1] - m.com[1]) * (q[1] - m.com[1]) + (q[2] - m.com[2]) * (q[2] - m.com[2]))); }); b.r *= p.s;
 if (o.pivot) { b.pv = o.pivot; b.pw = toWorld(p, o.pivot); } if (o.spin) { var ax = cross(p.up, o.spin), k = o.pivot ? 0.22 : 0.42; b.w = [ax[0] * k, ax[1] * k, ax[2] * k];
@@ -2564,7 +2569,7 @@ p.body = b; p.fall = 1; p.fell = 0; this.falling.push(p); this.emit('fall', p); 
 };
 function obst(q, w) { // wie tief steckt der Punkt im Objekt q? (> 0 = drin)
 var T = q.T, dx = (w[0] - q.p[0]) / q.s, dy = (w[1] - q.p[1]) / q.s, dz = (w[2] - q.p[2]) / q.s, R = q.R, x = R[0] * dx + R[3] * dy + R[6] * dz, y = R[1] * dx + R[4] * dy + R[7] * dz, z = R[2] * dx + R[5] * dy + R[8] * dz, m = T.size * 0.05;
-if (x < T.mn[0] - m || y < T.mn[1] - m || z < T.mn[2] - m || x > T.mx[0] + m || y > T.mx[1] + m || z > T.mx[2] + m) return -1; if (!q.bit) return -G.sdPrims(T.prims, x, y, z) * q.s;
+if (x < T.mn[0] - m || y < T.mn[1] - m || z < T.mn[2] - m || x > T.mx[0] + m || y > T.mx[1] + m || z > T.mx[2] + m) return -1; if (q.bz) G.thaw(q); if (!q.bit) return -G.sdPrims(T.prims, x, y, z) * q.s;
 var g = q.bit.g, a = G.gridSample(g.d, g, x, y, z), b; if (a === null) return -1; b = G.gridSample(q.bit.e, g, x, y, z); return min(128 - a, 128 - b) / 50 * g.c * q.s;
 }
 function obstN(q, w, h) { var n = [0, 0, 0], k, a; for (k = 0; k < 3; k++) { var u = w.slice(), v = w.slice(); u[k] += h; v[k] -= h; a = obst(q, v) - obst(q, u); n[k] = a; } a = sqrt(dot(n, n)); return a > 1e-9 ? [n[0] / a, n[1] / a, n[2] / a] : null; }
@@ -2600,16 +2605,131 @@ P.simDrop = function (p, dt) {
 p.fall += (10 + p.size * 3) * dt; var mv0 = p.fall * dt, air = this.gap(p, mv0 * 1.2 + 0.1); p.fell += mv0; if (air < mv0) { this.moveProp(p, -max(0, air)); lean(p, this.world.planet); return false; }
 this.moveProp(p, -mv0); if (p.T.o.cake) return sqrt(dot(p.p, p.p)) > 4 + p.size; if (p.fell > 60 + p.size * 30 + this.pl.eye * 12) { p.st = 2; this.emit('lost', p); return false; } return true;
 };
-function lean(p, g) { var u = G.norm(p.p), n = [0, 0, 0], h = max(g.h * 0.5, p.size * 0.15); if (!g.normal(p.p[0] + u[0] * h, p.p[1] + u[1] * h, p.p[2] + u[2] * h, n)) return; var c = dot(n, u); if (c < 0.3) return; var a = cross(u, n), l = sqrt(dot(a, a)); if (l < 0.05) return; var w = min(Math.asin(min(1, l)), 0.7); p.R = turn(p.R, [a[0] / l * w, a[1] / l * w, a[2] / l * w], 1); p.tilt = true; }
+function lean(p, g) { var u = G.norm(p.p), n = [0, 0, 0], h = max(g.h * 0.5, p.size * 0.15); if (!g.normal(p.p[0] + u[0] * h, p.p[1] + u[1] * h, p.p[2] + u[2] * h, n)) return; var c = dot(n, u); if (c < 0.3) return; var a = cross(u, n), l = sqrt(dot(a, a)); if (l < 0.05) return; var w = min(Math.asin(min(1, l)), 0.7); p.R = turn(p.R, [a[0] / l * w, a[1] / l * w, a[2] / l * w], 1); p.tilt = true; fitBox(p); }
 P.stepFalling = function (dt) {
 var F = this.falling, i, p, k, n, h; if (!F.length) return; h = G.weak ? 1 / 40 : 1 / 80; n = min(G.weak ? 3 : 4, max(1, Math.ceil(dt / h - 0.2))); h = min(h * 1.15, dt / n);
 for (i = F.length - 1; i >= 0; i--) {
 p = F[i]; if (p.st === 2) { F.splice(i, 1); p.fall = 0; p.body = null; continue; } var go = true; if (p.body) { for (k = 0; k < n && go; k++) go = this.simBody(p, h); } else go = this.simDrop(p, dt); if (go) continue;
-F.splice(i, 1); p.fall = 0; p.up = G.norm(p.p); if (p.st === 2) { p.body = null; continue; } if (p.body) { p.on = p.body.on && p.body.on.length ? p.body.on : null; p.settled = true; p.body = null; } p.tilt = p.R[1] * p.up[0] + p.R[4] * p.up[1] + p.R[7] * p.up[2] < 0.995; if (p.bit) p.bit.footOk = false; this.emit('landed', p);
+F.splice(i, 1); p.fall = 0; p.moved = true; p.up = G.norm(p.p); if (p.st === 2) { p.body = null; continue; } if (p.body) { p.on = p.body.on && p.body.on.length ? p.body.on : null; p.settled = true; p.body = null; } p.tilt = p.R[1] * p.up[0] + p.R[4] * p.up[1] + p.R[7] * p.up[2] < 0.995; if (p.bit) p.bit.footOk = false; this.emit('landed', p);
 }
 };
 P.release = function (q) { for (var i = 0; i < this.near.length; i++) { var p = this.near[i]; if (p.on && p.st !== 2 && !p.fall && p.on.indexOf(q) >= 0) this.wake(p, {}); } };
 G.phys = { hull: hull, feet: feet, masses: masses, obst: obst };
+})();
+;
+(function () {
+'use strict';
+var P = G.Game.prototype, RC = G.RC, STEP = 16, TOP = 4, FULL = 192, NONE = 64, QB = new Int8Array(1), game = null;
+function grain(x, y, z) { return (G.hash2(x + z * 57, y, 3) - 0.5) * 22.5; }
+function care(g) { // Zellen in der Nähe der Form
+if (g.care) return g.care; var nx = g.nx, sl = nx * g.ny, N = sl * g.nz, a = new Uint8Array(N), b, i, d = g.d; for (i = 0; i < N; i++) if (d[i] < 200) a[i] = 1;
+[1, nx, sl].forEach(function (s) { b = a.slice(); for (i = 0; i < N; i++) if (b[i]) { if (i >= s) a[i - s] = 1; if (i + s < N) a[i + s] = 1; } }); return (g.care = a);
+}
+function code(g, e, enc, dec) {
+var nx = g.nx, ny = g.ny, nz = g.nz, p = new Uint16Array(420).fill(2048), sl = nx * ny, N = sl * nz, i = 0, x, y, z, a, b, c, m, k, v = 0, s, q, w, u, C = care(g); if (QB.length < N) QB = new Int8Array(N); q = QB; for (x = 0; x < 100; x += 10) p[x] = 3400; p[400] = 3600;
+for (z = 0; z < nz; z++) for (y = 0; y < ny; y++) for (x = 0; x < nx; x++, i++) {
+a = x ? q[i - 1] : -TOP; b = y ? q[i - nx] : -TOP; c = z ? q[i - sl] : -TOP; m = a > b ? (b > c ? b : a > c ? c : a) : (a > c ? a : b > c ? c : b); if (!C[i]) { q[i] = m; if (dec) e[i] = m >= 0 ? 255 : 0; continue; }
+if (a === b && b === c) k = a === TOP ? 0 : a === -TOP ? 1 : 2; else { u = a + b + c - (x && y ? q[i - 1 - nx] : -TOP) - (x && z ? q[i - 1 - sl] : -TOP) - (y && z ? q[i - nx - sl] : -TOP) + (x && y && z ? q[i - 1 - nx - sl] : -TOP); u = u > TOP ? TOP : u < -TOP ? -TOP : u; k = 3 + Math.min(5, (Math.abs(a - b) + Math.abs(b - c) + Math.abs(a - c)) >> 1); m = u; }
+k = k * 10; if (enc) { v = e[i]; s = v < 2 ? -TOP : v > 253 ? TOP : G.clamp(Math.round((v - 128 - grain(x, y, z)) / STEP), -TOP, TOP); q[i] = s; w = s - m; enc.bit(p, k, w ? 1 : 0); if (w) { b = k + (m > 0 ? 5 : 1); if (m !== TOP && m !== -TOP) enc.bit(p, b, w < 0 ? 1 : 0); w = Math.abs(w) - 1; for (u = 0; u < 7; u++) { enc.bit(p, 100 + k * 3 + Math.min(4, u) + (m === TOP ? 10 : m === -TOP ? 20 : 0), u < w ? 1 : 0); if (u >= w) break; } } }
+else { s = m; if (dec.bit(p, k)) { a = m === TOP ? 1 : m === -TOP ? 0 : dec.bit(p, k + (m > 0 ? 5 : 1)); w = 1; for (u = 0; u < 7; u++) { if (!dec.bit(p, 100 + k * 3 + Math.min(4, u) + (m === TOP ? 10 : m === -TOP ? 20 : 0))) break; w++; } s = m + (a ? -w : w); } q[i] = s; }
+if (s === TOP || s === -TOP) { if (dec) e[i] = s > 0 ? FULL : NONE; continue; }
+w = G.clamp(128 + s * STEP + grain(x, y, z), 2, 253) | 0; if (Math.abs(w - 128) < 11) { u = w >= 128; if (enc) enc.bit(p, 400, (v >= 128) !== u ? 1 : 0); else if (dec.bit(p, 400)) w = u ? 127 : 128; } if (dec) e[i] = w; // innen oder außen bleibt immer genau erhalten
+}
+if (dec) for (i = 0; i < N; i++) if ((v = e[i]) === FULL || v === NONE) { m = v === FULL ? TOP : -TOP; if ((i < 1 || q[i - 1] === m) && (i + 1 >= N || q[i + 1] === m) && (i < nx || q[i - nx] === m) && (i + nx >= N || q[i + nx] === m) && (i < sl || q[i - sl] === m) && (i + sl >= N || q[i + sl] === m)) e[i] = m > 0 ? 255 : 0; }
+}
+function pack(B) { var g = B.g, E, o, n; if (B.z) return B.z; E = new RC.Enc(); code(g, B.e, E, null); o = E.end(); n = o.length; while (n > 5 && !o[n - 1]) n--; return (B.z = (g.n < 36 ? '0' : '') + g.n.toString(36) + RC.b64(o, n)); } // zwei Zeichen Feinheit, dann die Form
+function unpack(p, s) {
+var B = new G.Bitten(p), g = B.g, i, n = 0, d = g.d, e = B.e, k = parseInt(s.slice(0, 2), 36), D = new RC.Dec(RC.unb64(s.slice(2))), h, x, y, z, v, t;
+if (k === g.n) code(g, e, null, D);
+else { h = G.typeGrid(p.T, k); t = new Uint8Array(h.d.length); code(h, t, null, D); for (i = 0, z = 0; z < g.nz; z++) for (y = 0; y < g.ny; y++) for (x = 0; x < g.nx; x++, i++) { v = G.gridSample(t, h, g.ox + x * g.c, g.oy + y * g.c, g.oz + z * g.c); e[i] = v === null ? 0 : v; } } // auf einem anderen Gerät gespeichert: umrechnen
+for (i = 0; i < d.length; i++) if (d[i] < 128 && e[i] < 128) n++; B.left = n; if (p.box) B.full = Math.max(1, n); B.lo = [0, 0, 0]; B.hi = [g.nx, g.ny, g.nz]; if (k === g.n) B.z = s; B.last = game ? game.time : 0; return B;
+}
+G.packBite = pack; G.unpackBite = unpack;
+function at(a, g, x, y, z) { // Rasterwert, am Rand geklemmt wie im Shader
+var X = G.clamp((x - g.ox) / g.c, 0, g.nx - 1.001), Y = G.clamp((y - g.oy) / g.c, 0, g.ny - 1.001), Z = G.clamp((z - g.oz) / g.c, 0, g.nz - 1.001), i = X | 0, j = Y | 0, k = Z | 0, u = X - i, v = Y - j, w = Z - k, sx = g.nx, sl = sx * g.ny, o = k * sl + j * sx + i;
+return ((a[o] * (1 - u) + a[o + 1] * u) * (1 - v) + (a[o + sx] * (1 - u) + a[o + sx + 1] * u) * v) * (1 - w) + ((a[o + sl] * (1 - u) + a[o + sl + 1] * u) * (1 - v) + (a[o + sl + sx] * (1 - u) + a[o + sl + sx + 1] * u) * v) * w;
+}
+G.frozenMesh = function (T, B, M) {
+var g = B.g, e = B.e, V = [], IX = [], map = {}, i, C = g.c; // je Ecke: Ort, Wert, Normale, Farbe, Muster
+function vert(k) { var a = [M.pos[k * 3], M.pos[k * 3 + 1], M.pos[k * 3 + 2], 0], q; a[3] = at(e, g, a[0], a[1], a[2]) - 128; for (q = 0; q < 4; q++) a.push(M.nor[k * 4 + q]); for (q = 0; q < 4; q++) a.push(M.col[k * 4 + q]); a.push(M.uv ? M.uv[k * 2] : 0, M.uv ? M.uv[k * 2 + 1] : 0); a.id = k; return a; }
+function mix(a, b, t) { var r = [], q; for (q = 0; q < a.length; q++) r.push(a[q] + (b[q] - a[q]) * t); r[11] = a[11]; return r; }
+function put(a) { var k = a.id; if (k !== undefined && map[k] !== undefined) return map[k]; var n = V.length; V.push(a); if (k !== undefined) map[k] = n; return n; }
+function range(a, b, c) { // 0 = ganz da, 1 = ganz weg, 2 = gemischt
+var lo = [0, 0, 0], hi = [0, 0, 0], O = [g.ox, g.oy, g.oz], N = [g.nx, g.ny, g.nz], q, x, y, z, any = false, all = true; for (q = 0; q < 3; q++) { lo[q] = G.clamp(Math.floor((Math.min(a[q], b[q], c[q]) - O[q]) / C), 0, N[q] - 1); hi[q] = G.clamp(Math.ceil((Math.max(a[q], b[q], c[q]) - O[q]) / C), 0, N[q] - 1); }
+for (z = lo[2]; z <= hi[2]; z++) for (y = lo[1]; y <= hi[1]; y++) for (x = lo[0], q = (z * g.ny + y) * g.nx + x; x <= hi[0]; x++, q++) { if (e[q] >= 128) any = true; else all = false; if (any && !all) return 2; } return any ? 1 : 0;
+}
+function l2(a, b) { var x = a[0] - b[0], y = a[1] - b[1], z = a[2] - b[2]; return x * x + y * y + z * z; }
+function tri(a, b, c, deep) {
+var r = range(a, b, c); if (r === 1) return; if (r === 0) { IX.push(put(a), put(b), put(c)); return; }
+var ab = l2(a, b), bc = l2(b, c), ca = l2(c, a), m = Math.max(ab, bc, ca), h; if (deep < 14 && m > C * C * 5 && V.length < 20000) { // große Flächen teilen, sonst fehlt ein Loch mitten in der Wand
+if (m === ab) { h = mid(a, b); tri(a, h, c, deep + 1); tri(h, b, c, deep + 1); } else if (m === bc) { h = mid(b, c); tri(a, b, h, deep + 1); tri(a, h, c, deep + 1); } else { h = mid(c, a); tri(a, b, h, deep + 1); tri(h, b, c, deep + 1); } return; }
+clip([a, b, c]);
+}
+function mid(a, b) { var h = mix(a, b, 0.5); h[3] = at(e, g, h[0], h[1], h[2]) - 128; return h; }
+function clip(P) { var o = [], k, a, b; for (k = 0; k < P.length; k++) { a = P[k]; b = P[(k + 1) % P.length]; if (a[3] <= 0) o.push(a); if ((a[3] <= 0) !== (b[3] <= 0)) o.push(mix(a, b, a[3] / (a[3] - b[3]))); } if (o.length < 3) return; var n = o.map(put); for (k = 2; k < n.length; k++) IX.push(n[0], n[k - 1], n[k]); }
+for (i = 0; i < M.idx.length; i += 3) tri(vert(M.idx[i]), vert(M.idx[i + 1]), vert(M.idx[i + 2]), 0);
+var n = V.length, S = { nv: n, pos: new Float32Array(n * 3), nor: new Int8Array(n * 4), col: new Uint8Array(n * 4), uv: new Int16Array(n * 2), idx: new Uint16Array(IX) }; V.forEach(function (a, k) { S.pos.set(a.slice(0, 3), k * 3); S.nor.set(a.slice(4, 8), k * 4); S.col.set(a.slice(8, 12), k * 4); S.uv[k * 2] = a[12]; S.uv[k * 2 + 1] = a[13]; });
+var A = B.build(), O = [], pos = [], nor = [], own = {}; function cv(k) { var x = A.pos[k * 3], y = A.pos[k * 3 + 1], z = A.pos[k * 3 + 2]; return [x, y, z, at(g.d, g, x, y, z) - 130, A.nor[k * 4], A.nor[k * 4 + 1], A.nor[k * 4 + 2], k]; }
+function cp(a, orig) { if (orig && own[a[7]] !== undefined) return own[a[7]]; var q = pos.length / 3; pos.push(a[0], a[1], a[2]); nor.push(a[4], a[5], a[6], 0); if (orig) own[a[7]] = q; return q; }
+for (i = 0; i < A.idx.length; i += 3) { var Q = [cv(A.idx[i]), cv(A.idx[i + 1]), cv(A.idx[i + 2])], o = [], k, a, b, t, m; for (k = 0; k < 3; k++) { a = Q[k]; b = Q[(k + 1) % 3]; if (a[3] <= 0) o.push(cp(a, true)); if ((a[3] <= 0) !== (b[3] <= 0)) { t = a[3] / (a[3] - b[3]); m = []; for (var q2 = 0; q2 < 7; q2++) m.push(a[q2] + (b[q2] - a[q2]) * t); o.push(cp(m)); } } for (k = 2; k < o.length; k++) O.push(o[0], o[k - 1], o[k]); }
+return { skin: S, cut: { pos: new Float32Array(pos), nor: new Int8Array(nor), idx: new Uint16Array(O) } };
+};
+G.thaw = function (p) { if (!p.bz) return p.bit; p.bit = unpack(p, p.bz); p.bz = null; if (game) game.bitten.push(p); return p.bit; };
+P.freeze = function (p) { var B = p.bit, i = this.bitten.indexOf(p); if (i >= 0) this.bitten.splice(i, 1); p.bz = pack(B); p.bit = null; this.emit('freeze', { p: p, B: B }); };
+function seen(p, q) { return p.size / (Math.sqrt((p.cen[0] - q[0]) * (p.cen[0] - q[0]) + (p.cen[1] - q[1]) * (p.cen[1] - q[1]) + (p.cen[2] - q[2]) * (p.cen[2] - q[2])) + 0.01); } // wie groß man es sieht
+function limit() { return G.weak ? 32 : 90; }
+P.page = function (dt) { // höchstens ein Objekt je Schritt, damit es nie ruckelt
+var L = this.bitten, max = limit(), q = this.pl.p, i, p, s, old = null, bs = 1e9, t = this.time, busy, W = this.world.props, top = null, ts = 0;
+if (L.length <= max) {
+this.pageT = (this.pageT || 0) - dt; if (this.pageT > 0) return; this.pageT = 0.25;
+for (i = L.length - 1; i >= 0; i--) { p = L[i]; if (p.st === 2) { L.splice(i, 1); this.emit('lost', p); } else bs = Math.min(bs, seen(p, q)); }
+for (i = 0; i < W.length; i++) if (W[i].bz && W[i].st !== 2 && (s = seen(W[i], q)) > ts) { ts = s; top = W[i]; }
+if (top && ts > 0.02 && (L.length < max - 4 || ts > bs * 1.6)) { G.thaw(top); return; } // was man gut sieht, soll wach sein
+for (i = L.length - 1; i >= 0; i--) { p = L[i]; if (!p.bit.z && !p.fall && t - p.bit.last > 1.5) { pack(p.bit); return; } } return; // Ruhe: schon einmal fürs Speichern packen
+}
+busy = []; this.falling.forEach(function (f) { if (f.body) busy = busy.concat(f.body.obs); });
+for (i = L.length - 1; i >= 0; i--) { p = L[i]; if (p.st === 2) { L.splice(i, 1); this.emit('lost', p); return; } if (p.fall || busy.indexOf(p) >= 0 || t - p.bit.last < 1 || (this.aim && this.aim.prop === p)) continue; s = seen(p, q); if (s < bs) { bs = s; old = p; } }
+if (old) this.freeze(old);
+};
+P.wakeBest = function () { // beim Laden: alles gut Sichtbare gleich aufwecken
+var q = this.pl.p, L = this.world.props.filter(function (p) { return p.bz && p.st !== 2; }); L.sort(function (a, b) { return seen(b, q) - seen(a, q); }); L.slice(0, limit() * 0.75 | 0).forEach(G.thaw);
+};
+var POSE = 1, BITE = 2, BOX = 4, CHUNK = 8, FALL = 16, SETTLED = 32, ON = 64, HINT = 128;
+function quat(R) { var t = R[0] + R[4] + R[8], s, q; if (t > 0) { s = Math.sqrt(t + 1) * 2; q = [(R[7] - R[5]) / s, (R[2] - R[6]) / s, (R[3] - R[1]) / s, s / 4]; } else if (R[0] > R[4] && R[0] > R[8]) { s = Math.sqrt(1 + R[0] - R[4] - R[8]) * 2; q = [s / 4, (R[1] + R[3]) / s, (R[2] + R[6]) / s, (R[7] - R[5]) / s]; } else if (R[4] > R[8]) { s = Math.sqrt(1 + R[4] - R[0] - R[8]) * 2; q = [(R[1] + R[3]) / s, s / 4, (R[5] + R[7]) / s, (R[2] - R[6]) / s]; } else { s = Math.sqrt(1 + R[8] - R[0] - R[4]) * 2; q = [(R[2] + R[6]) / s, (R[5] + R[7]) / s, s / 4, (R[3] - R[1]) / s]; } return q; }
+function mat(q) { var l = Math.sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]) || 1, x = q[0] / l, y = q[1] / l, z = q[2] / l, w = q[3] / l; return [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w), 2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w), 2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]; }
+function keeps(p, min) { return p.st !== 2 && !p.cherry && p.size >= min && (p.chunk || p.bit || p.bz || (p.moved && (p.tilt || p.settled))); }
+P.saveProps = function (room) { // room = so viele Zeichen sind höchstens frei
+var a = this.world.props, n0 = this.world.n0, o, out = [], i, k, p, f, L = [], id = n0, last = 0, B, b, min = this.pl.eye * 0.012; // Kleineres sieht man nie wieder
+function num(v) { while (v > 127) { o.push(v & 127 | 128); v = Math.floor(v / 128); } o.push(v); } function fix(v, k, by) { v = G.clamp(Math.round(v * k) + Math.pow(2, by * 8 - 1), 0, Math.pow(2, by * 8) - 1); while (by--) { o.push(v & 255); v = Math.floor(v / 256); } }
+for (i = 0; i < a.length; i++) { a[i].sid = -1; if (keeps(a[i], min)) L.push(a[i]); }
+if (room) { k = 0; L.forEach(function (p) { p.len = 60 + (p.bit ? pack(p.bit).length : p.bz ? p.bz.length : 0); k += p.len; }); if (k > room) { b = L.slice().sort(function (p, q) { return p.size - q.size; }); f = {}; for (i = 0; k > room && i < b.length; i++) { k -= b[i].len; b[i].len = -1; } L = L.filter(function (p) { return p.len >= 0; }); } }
+L.forEach(function (p) { p.sid = p.chunk ? id++ : p.i; });
+for (i = 0; i < L.length; i++) {
+o = []; p = L[i]; B = p.bit; b = p.body; var on = p.on ? p.on.filter(function (q) { return q.st !== 2 && (!q.chunk || q.sid >= 0); }) : [], sp = b && b.tip ? G.cross(b.tip.ax, p.up) : null; f = (p.moved || p.chunk ? POSE : 0) | (B || p.bz ? BITE : 0) | (p.box ? BOX : 0) | (p.chunk ? CHUNK : 0) | (p.fall ? FALL : 0) | (p.settled ? SETTLED : 0) | (on.length ? ON : 0) | (sp ? HINT : 0);
+if (p.chunk) num(p.src); else { num(i && !L[i - 1].chunk ? p.sid - last : p.sid); last = p.sid; } o.push(f);
+if (f & POSE) { for (k = 0; k < 3; k++) fix(p.p[k], 4000, 3); quat(p.R).forEach(function (v) { fix(v, 32000, 2); }); }
+if (f & BOX) for (k = 0; k < 7; k++) o.push(p.box[k]);
+if (f & FALL) for (k = 0; k < 3; k++) { fix(b ? b.v[k] : 0, 100, 2); fix(b ? b.w[k] : 0, 1000, 2); } if (f & HINT) for (k = 0; k < 3; k++) fix(sp[k], 100, 1);
+if (f & ON) { num(on.length); on.forEach(function (q) { num(q.chunk ? q.sid : q.i); }); }
+out.push(RC.b64(o, o.length) + (f & BITE ? ':' + (B ? pack(B) : p.bz) : ''));
+}
+return out.join(';');
+};
+P.loadProps = function (s) {
+var a, i, j, R, W = this.world, k, p, f, last = 0, ON2 = [], q; this.wakeL = []; if (!s) return; R = s.split(';');
+function num() { var v = 0, m = 1, b; do { b = a[i++]; v += (b & 127) * m; m *= 128; } while (b > 127); return v; } function fix(k, by) { var v = 0, m = 1, h = Math.pow(2, by * 8 - 1); while (by--) { v += a[i++] * m; m *= 256; } return (v - h) / k; }
+for (j = 0; j < R.length; j++) {
+s = R[j].split(':'); a = RC.unb64(s[0]); i = 0; k = num(); f = a[i++]; if (f & CHUNK) { q = W.props[k]; p = { T: q.T, p: q.p.slice(), s: q.s, up: q.up.slice(), R: q.R.slice(), c1: q.c1, c2: q.c2, st: 1, buried: false, rad: q.rad, size: q.size, fl: q.fl, fixed: false, i: W.props.length, cen: q.cen.slice(), chunk: true, src: k, dyn: true, bat: null, cell: null, free: true }; W.props.push(p); } else { last += k; p = W.props[last]; }
+if (f & POSE) { for (k = 0; k < 3; k++) p.p[k] = fix(4000, 3); q = []; for (k = 0; k < 4; k++) q.push(fix(32000, 2)); p.R = mat(q); p.up = G.norm(p.p); p.moved = true; p.free = true; p.tilt = p.R[1] * p.up[0] + p.R[4] * p.up[1] + p.R[7] * p.up[2] < 0.995; }
+if (f & BOX) { p.box = []; for (k = 0; k < 7; k++) p.box.push(a[i++]); } if (f & (BOX | POSE)) G.fitBox(p); if (f & SETTLED) p.settled = true;
+if (f & FALL) { q = { p: p, v: [], w: [], s: null }; for (k = 0; k < 3; k++) { q.v.push(fix(100, 2)); q.w.push(fix(1000, 2)); } this.wakeL.push(q); } if (f & HINT) { q.s = []; for (k = 0; k < 3; k++) q.s.push(fix(100, 1)); }
+if (f & ON) { k = num(); q = []; while (k--) q.push(num()); ON2.push([p, q]); }
+if (f & BITE) { p.bz = s[1]; p.st = 1; }
+}
+ON2.forEach(function (x) { x[0].on = x[1].map(function (k) { return W.props[k]; }).filter(Boolean); });
+};
+P.rewake = function () { var self = this; (this.wakeL || []).forEach(function (q) { var p = q.p; if (p.st === 2 || p.fall) return; self.wake(p, q.s ? { spin: G.norm(q.s) } : {}); if (p.body) { p.body.v = q.v; p.body.w = q.w; } }); this.wakeL = null; };
+P.adopt = function () { game = this; };
 })();
 ;
 (function () {
@@ -2681,6 +2801,7 @@ PREC + 'varying vec4 vC;void main(){vec2 d=gl_PointCoord-.5;float r=dot(d,d)*4.;
 beam: ['attribute vec2 aP;uniform mat4 uVP;uniform vec3 uO,uUp,uSide,uEye;uniform vec2 uSz;varying vec2 vQ;void main(){vQ=aP;gl_Position=uVP*vec4(uO-uEye+uSide*aP.x*uSz.x+uUp*(aP.y*.5+.5)*uSz.y,1.);}',
 PREC + 'uniform vec3 uC;uniform float uA;varying vec2 vQ;void main(){float a=(1.-abs(vQ.x))*(.5-.5*vQ.y);gl_FragColor=vec4(uC,a*a*uA);}']
 };
+var ICE = { cols: 1, tw: 1, th: 1 }; // Platzhalter für ausgelagerte Objekte
 var ATLAS = 'uniform sampler2D uGrid;uniform vec4 uG0,uG1,uG2;vec2 grid(vec3 l){vec3 p=clamp((l-uG0.xyz)/uG0.w,vec3(0.),uG1.xyz-1.001);float z=floor(p.z);float f=p.z-z;vec2 a=vec2(mod(z,uG1.w),floor(z/uG1.w));float z2=min(z+1.,uG1.z-1.);vec2 b=vec2(mod(z2,uG1.w),floor(z2/uG1.w));vec2 q=p.xy+.5;return mix(texture2D(uGrid,(a*uG1.xy+q)*uG2.xy).ra,texture2D(uGrid,(b*uG1.xy+q)*uG2.xy).ra,f);}\n';
 function shader(name) {
 var p = gl.createProgram(), s = SRC[name];
@@ -2707,7 +2828,7 @@ gl = canvas.getContext('webgl', o) || canvas.getContext('experimental-webgl', o)
 Rn.gl = gl; Rn.canvas = canvas; Rn.setup(); return true;
 };
 Rn.setup = function () {
-cur = null; attrs = 0; S = {}; for (var k in SRC) S[k] = shader(k);
+cur = null; attrs = 0; S = {}; Rn.ice = null; for (var k in SRC) S[k] = shader(k);
 gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.frontFace(gl.CCW);
 Rn.quad = buf(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]));
 var n = 128, d = new Uint8Array(n * n * 4), i = 0, x, y, r = G.rng(4), pts = []; for (x = 0; x < 150; x++) pts.push([r() * n, r() * n, r.range(1, 3.4)]);
@@ -2750,14 +2871,14 @@ var af = gl.getExtension('EXT_texture_filter_anisotropic') || gl.getExtension('W
 function patTex(u) { tx(u.uPat, 1, Rn.pat); tx(u.uWin, 2, Rn.win); }
 var SZ = []; for (var q9 = 0; q9 < 10; q9++) SZ.push(3 * Math.pow(2, q9));
 var EDGE = [14, 20, 30, 46, 72, 115, 190, 320, 560]; // Gebietsgröße je Größenklasse der Objekte
-Rn.free = function () { var w = Rn.w; if (!w) return; prune(w.root, 1e9); for (var k in w.cells) dropBatch(w.cells[k]); w.world.props.forEach(Rn.dropBitten); Rn.w = null; };
+Rn.free = function () { var w = Rn.w; if (!w) return; prune(w.root, 1e9); for (var k in w.cells) dropBatch(w.cells[k]); w.world.props.forEach(function (p) { Rn.dropBitten(p); dropFrozen(p); }); Rn.w = null; };
 Rn.load = function (world) {
 Rn.free(); var w = Rn.w = { world: world, g: world.planet, root: node(9, 0, 0, 0), cells: {}, cl: [], n: 0, frame: 0 }; Rn.sun = null;
 world.props.forEach(function (p) { p.dyn = false; p.bat = null; p.cell = null; if (p.st !== 2) addToCell(w, p); });
 };
 function klass(p) { return G.clamp(Math.floor(Math.log(p.size / 0.2) / Math.LN2), 0, 8); }
 function addToCell(w, p) {
-if (p.buried || p.cherry || p.T.o.cake || p.bit) { p.dyn = true; return; } var c = klass(p), e = EDGE[c], x = Math.floor(p.cen[0] / e), y = Math.floor(p.cen[1] / e), z = Math.floor(p.cen[2] / e), k = c + '_' + x + '_' + y + '_' + z, C = w.cells[k];
+if (p.buried || p.cherry || p.T.o.cake || p.bit || p.bz) { p.dyn = true; return; } var c = klass(p), e = EDGE[c], x = Math.floor(p.cen[0] / e), y = Math.floor(p.cen[1] / e), z = Math.floor(p.cen[2] / e), k = c + '_' + x + '_' + y + '_' + z, C = w.cells[k];
 if (!C) { C = w.cells[k] = { c: [(x + 0.5) * e, (y + 0.5) * e, (z + 0.5) * e], r: e * 0.87 + 0.2 * Math.pow(2, c + 1) * 1.7, k: c, top: 0.2 * Math.pow(2, c + 1), list: [], bat: null, dirty: false, t: 0, seen: 0 }; w.cl.push(C); } C.list.push(p); p.cell = C;
 }
 function dropBatch(c) { if (c.bat) c.bat.forEach(function (b) { gl.deleteBuffer(b.v); gl.deleteBuffer(b.i); if (b.s) { gl.deleteBuffer(b.s); gl.deleteBuffer(b.j); } }); c.bat = null; c.list.forEach(function (p) { p.bat = null; }); }
@@ -2809,6 +2930,14 @@ if (p.bat && !p.dyn) { gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, p.bat.i); gl.buffe
 Rn.unshade = function (p) { if (p.bat && p.so >= 0 && p.bat.j) { gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, p.bat.j); gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, p.so * 2, ZERO.subarray(0, 6)); p.so = -1; } };
 Rn.rebatch = function (p) { if (!Rn.w || p.dyn === false && p.bat) return; var c = p.cell, i = c ? c.list.indexOf(p) : -1; if (i >= 0) c.list.splice(i, 1); p.cell = null; addToCell(Rn.w, p); if (p.cell) { p.cell.dirty = true; } }; // neues Gebiet, falls es weit gefallen ist
 Rn.dropBitten = function (p) { if (p.gt) { gl.deleteTexture(p.gt); p.gt = null; } if (p.cm) { gl.deleteBuffer(p.cm.p); gl.deleteBuffer(p.cm.q); gl.deleteBuffer(p.cm.i); p.cm = null; } };
+function dropFrozen(p) { if (!p.fz) return; for (var k = 1; k < 3; k++) if (p.fz[k]) { var z = p.fz[k]; gl.deleteBuffer(z.a.v); gl.deleteBuffer(z.a.i); gl.deleteBuffer(z.p); gl.deleteBuffer(z.q); gl.deleteBuffer(z.i); } p.fz = null; }
+Rn.dropFrozen = dropFrozen;
+function frozen(p, lv, B) {
+lv = lv > 1 ? 2 : 1; if (p.fz && p.fz.of !== p.bz) dropFrozen(p); var F = p.fz || (p.fz = { of: p.bz }); F.t = time0(); if (F[lv]) return F[lv]; if (!B && Rn.frz-- <= 0) return F[3 - lv] || null;
+var m = G.frozenMesh(p.T, B || G.unpackBite(p, p.bz), lv > 1 ? G.farMesh(p.T) : G.midMesh(p.T)); return (F[lv] = { a: Rn.upload(m.skin), p: buf(gl.ARRAY_BUFFER, m.cut.pos), q: buf(gl.ARRAY_BUFFER, m.cut.nor), i: buf(gl.ELEMENT_ARRAY_BUFFER, m.cut.idx), n: m.cut.idx.length });
+}
+function time0() { return Rn.w ? Rn.w.frame : 0; }
+Rn.freeze = function (p, B) { Rn.dropBitten(p); if (p.bz && p.st !== 2) frozen(p, p.lv || 1, B); };
 function node(k, x, y, z) { var s = SZ[k]; return { k: k, x: x, y: y, z: z, c: [-768 + (x + 0.5) * s, -768 + (y + 0.5) * s, -768 + (z + 0.5) * s], st: 0, e: -1, m: null, p: null, kids: null, seen: 0, d: 0 }; }
 function delMesh(m) { if (m) { gl.deleteBuffer(m.v); gl.deleteBuffer(m.i); Rn.w.n--; } }
 function prune(n, before) { if (n.kids) { var keep = false; n.kids.forEach(function (c) { prune(c, before); if (c.seen >= before) keep = true; }); if (!keep) n.kids = null; } if (n.seen < before && n.st) { delMesh(n.m); delMesh(n.p); n.m = n.p = null; n.st = 0; } }
@@ -2878,18 +3007,19 @@ gl.disable(gl.POLYGON_OFFSET_FILL); gl.disable(gl.BLEND); gl.depthMask(true); gl
 var one = function (T, m, c1, c2, glow, lv) { var vb = typeVbo(T, lv); bindProp(vb); gl.uniformMatrix4fv(u.uM, false, m); gl.uniform3f(u.uT1, c1[0] / 255, c1[1] / 255, c1[2] / 255); gl.uniform3f(u.uT2, c2[0] / 255, c2[1] / 255, c2[2] / 255); gl.uniform1f(u.uGlow, glow || 0); el(vb.n); };
 s = S.prop; common(s, f); u = s.u; patTex(u); gl.uniform1f(u.uGlow, 0); for (i = 0; i < show.length; i++) { C = show[i]; if (C.bat) for (k = 0; k < C.bat.length; k++) { b = C.bat[k]; bindProp(b); el(b.n); } }
 for (i = 0; i < NR.length; i++) { p = NR[i]; if (p.nr && p.st === 0 && !p.dyn && !p.fall && inside(rel(p.cen), p.size * 1.8)) one(p.T, G.model(tmp, p.R, p.s, p.p), p.c1, p.c2, 0, p.nr - 1); }
-var act = [], lvl = function (p, d) { d = d / p.size - 1; return d > f.q.near ? 2 : d > f.q.full ? 1 : 0; };
-for (i = 0; i < w.world.props.length; i++) { p = w.world.props[i]; if (p.st === 2 || !p.dyn || p.size < f.size * 0.015) continue; dx = p.cen[0] - e[0]; dy = p.cen[1] - e[1]; dz = p.cen[2] - e[2]; d = Math.sqrt(dx * dx + dy * dy + dz * dz); if (d > p.size * 90 || !inside(rel(p.cen), p.size * 1.8)) continue; if (p.bit) { p.lv = lvl(p, d * 0.6); act.push(p); continue; } if (p.buried && !p.fall && !p.free) { if (fr % 20 === p.i % 20) p.free = g.dens(p.cen[0] + p.up[0] * p.size, p.cen[1] + p.up[1] * p.size, p.cen[2] + p.up[2] * p.size) < p.size * 0.5; if (!p.free) continue; } one(p.T, G.model(tmp, p.R, p.s, p.p), p.c1, p.c2, p.cherry || (p.buried && !G.game.found[p.fl.id]) ? 0.12 + 0.12 * Math.sin(f.t * 5) : 0, lvl(p, d)); }
+Rn.frz = f.all ? 400 : 2; var cz, act = [], lvl = function (p, d) { d = d / p.size - 1; return d > f.q.near ? 2 : d > f.q.full ? 1 : 0; };
+for (i = 0; i < w.world.props.length; i++) { p = w.world.props[i]; if (p.fz && !((fr + i) & 63) && fr - p.fz.t > 1500) dropFrozen(p); if (p.st === 2 || !p.dyn || p.size < f.size * 0.015) continue; dx = p.cen[0] - e[0]; dy = p.cen[1] - e[1]; dz = p.cen[2] - e[2]; d = Math.sqrt(dx * dx + dy * dy + dz * dz); if (d > p.size * 90 || !inside(rel(p.cen), p.size * 1.8)) continue; if (p.bit) { if (p.fz && p.bit.z !== p.fz.of) dropFrozen(p); p.lv = lvl(p, d * 0.6); act.push(p); continue; } if (p.bz) { p.lv = lvl(p, d); if (frozen(p, p.lv)) act.push(p); continue; } if (p.buried && !p.fall && !p.free) { if (fr % 20 === p.i % 20) p.free = g.dens(p.cen[0] + p.up[0] * p.size, p.cen[1] + p.up[1] * p.size, p.cen[2] + p.up[2] * p.size) < p.size * 0.5; if (!p.free) continue; } one(p.T, G.model(tmp, p.R, p.s, p.p), p.c1, p.c2, p.cherry || (p.buried && !G.game.found[p.fl.id]) ? 0.12 + 0.12 * Math.sin(f.t * 5) : 0, lvl(p, d)); }
 if (act.length) {
 for (var pass = 0; pass < 2; pass++) {
 s = pass ? S.cut : S.skin; common(s, f); u = s.u; if (pass) tx(u.uNoise, 0, Rn.noise); else patTex(u);
 for (i = 0; i < act.length; i++) {
-p = act[i]; var B = p.bit, gr = B.g;
-if (!pass && (B.dirty || !p.gt)) { var px = B.atlas(); gl.activeTexture(gl.TEXTURE3); if (!p.gt) p.gt = tex(B.tw, B.th, gl.LUMINANCE_ALPHA, px); else { gl.bindTexture(gl.TEXTURE_2D, p.gt); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, B.tw, B.th, gl.LUMINANCE_ALPHA, gl.UNSIGNED_BYTE, px); } B.dirty = false; }
-if (pass && (B.meshDirty || !p.cm)) { var m = B.build(); if (!p.cm) p.cm = { p: gl.createBuffer(), q: gl.createBuffer(), i: gl.createBuffer() }; gl.bindBuffer(gl.ARRAY_BUFFER, p.cm.p); gl.bufferData(gl.ARRAY_BUFFER, m.pos, gl.DYNAMIC_DRAW); gl.bindBuffer(gl.ARRAY_BUFFER, p.cm.q); gl.bufferData(gl.ARRAY_BUFFER, m.nor, gl.DYNAMIC_DRAW); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, p.cm.i); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.idx, gl.DYNAMIC_DRAW); p.cm.n = m.idx.length; }
-var fl = p.fl.c; gl.uniformMatrix4fv(u.uM, false, G.model(tmp, p.R, p.s, p.p)); tx(u.uGrid, 3, p.gt); gl.uniform4f(u.uG0, gr.ox, gr.oy, gr.oz, gr.c); gl.uniform4f(u.uG1, gr.nx, gr.ny, gr.nz, B.cols); gl.uniform4f(u.uG2, 1 / B.tw, 1 / B.th, 0, 0); gl.uniform3fv(u.uSp, v3(fl[0]));
-if (!pass) { bindProp(typeVbo(p.T, p.lv)); gl.uniform3f(u.uT1, p.c1[0] / 255, p.c1[1] / 255, p.c1[2] / 255); gl.uniform3f(u.uT2, p.c2[0] / 255, p.c2[1] / 255, p.c2[2] / 255); gl.disable(gl.CULL_FACE); el(typeVbo(p.T, p.lv).n); gl.enable(gl.CULL_FACE); }
-else if (p.cm.n) { gl.uniform3fv(u.uCr, v3(fl[1])); gl.uniform3fv(u.uDt, v3(fl[2])); gl.uniform1f(u.uPer, Math.max(gr.c * 3.2, 0.42 / p.s)); gl.disable(gl.CULL_FACE); gl.bindBuffer(gl.ARRAY_BUFFER, p.cm.p); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0); gl.bindBuffer(gl.ARRAY_BUFFER, p.cm.q); gl.vertexAttribPointer(1, 4, gl.BYTE, true, 0, 0); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, p.cm.i); el(p.cm.n); gl.enable(gl.CULL_FACE); }
+p = act[i]; var B = p.bit || ICE, gr = p.bit ? B.g : G.typeGrid(p.T), Z = p.bit ? null : p.fz[p.lv > 1 ? 2 : 1] || p.fz[1] || p.fz[2];
+if (Z && !p.gt) { if (!Rn.ice) Rn.ice = tex(1, 1, gl.LUMINANCE_ALPHA, new Uint8Array([0, 0])); }
+if (!Z && !pass && (B.dirty || !p.gt)) { var px = B.atlas(); gl.activeTexture(gl.TEXTURE3); if (!p.gt) p.gt = tex(B.tw, B.th, gl.LUMINANCE_ALPHA, px); else { gl.bindTexture(gl.TEXTURE_2D, p.gt); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, B.tw, B.th, gl.LUMINANCE_ALPHA, gl.UNSIGNED_BYTE, px); } B.dirty = false; }
+if (!Z && pass && (B.meshDirty || !p.cm)) { var m = B.build(); if (!p.cm) p.cm = { p: gl.createBuffer(), q: gl.createBuffer(), i: gl.createBuffer() }; gl.bindBuffer(gl.ARRAY_BUFFER, p.cm.p); gl.bufferData(gl.ARRAY_BUFFER, m.pos, gl.DYNAMIC_DRAW); gl.bindBuffer(gl.ARRAY_BUFFER, p.cm.q); gl.bufferData(gl.ARRAY_BUFFER, m.nor, gl.DYNAMIC_DRAW); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, p.cm.i); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.idx, gl.DYNAMIC_DRAW); p.cm.n = m.idx.length; }
+var fl = p.fl.c; gl.uniformMatrix4fv(u.uM, false, G.model(tmp, p.R, p.s, p.p)); tx(u.uGrid, 3, Z ? Rn.ice : p.gt); gl.uniform4f(u.uG0, gr.ox, gr.oy, gr.oz, gr.c); gl.uniform4f(u.uG1, Z ? 1 : gr.nx, Z ? 1 : gr.ny, Z ? 1 : gr.nz, B.cols); gl.uniform4f(u.uG2, 1 / B.tw, 1 / B.th, 0, 0); gl.uniform3fv(u.uSp, v3(fl[0]));
+if (!pass) { var vz = Z ? Z.a : typeVbo(p.T, p.lv); bindProp(vz); gl.uniform3f(u.uT1, p.c1[0] / 255, p.c1[1] / 255, p.c1[2] / 255); gl.uniform3f(u.uT2, p.c2[0] / 255, p.c2[1] / 255, p.c2[2] / 255); gl.disable(gl.CULL_FACE); if (vz.n) el(vz.n); gl.enable(gl.CULL_FACE); }
+else if (cz = Z || p.cm, cz.n) { gl.uniform3fv(u.uCr, v3(fl[1])); gl.uniform3fv(u.uDt, v3(fl[2])); gl.uniform1f(u.uPer, Math.max(gr.c * 3.2, 0.42 / p.s)); gl.disable(gl.CULL_FACE); gl.bindBuffer(gl.ARRAY_BUFFER, cz.p); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0); gl.bindBuffer(gl.ARRAY_BUFFER, cz.q); gl.vertexAttribPointer(1, 4, gl.BYTE, true, 0, 0); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, cz.i); el(cz.n); gl.enable(gl.CULL_FACE); }
 }
 }
 }
@@ -3393,7 +3523,7 @@ function read() { if (!U.touch) { var x = 0, z = 0; for (var k in MOVE) if (keys
 function crumb(p, v, c, s, life) { if (parts.length >= Q[ql].dots) parts.shift(); parts.push({ p: p, v: v, c: c, s: s, l: life, m: life }); }
 function burst(c, f, n, pw) { var e = g.pl.eye, u = g.pl.up, col = f.c.map(G.rgb); for (var i = 0; i < n; i++) { var d = [Math.random() * 2 - 1, Math.random() * 2 - 1, Math.random() * 2 - 1], w = (0.6 + Math.random()) * pw * e; crumb([c[0] + d[0] * e * 0.08, c[1] + d[1] * e * 0.08, c[2] + d[2] * e * 0.08], [d[0] * w + u[0] * w * 1.5, d[1] * w + u[1] * w * 1.5, d[2] * w + u[2] * w * 1.5], col[i % 3], e * (0.012 + Math.random() * 0.026), 0.5 + Math.random() * 0.5); } }
 function confetti(n) { var o = g.eyePos(), v = g.view(), u = g.pl.up, e = g.pl.eye, cs = [[255, 79, 134], [86, 220, 174], [255, 212, 71], [255, 246, 230], [193, 123, 255]]; for (var i = 0; i < n; i++) { var q = e * 1.6, r = [Math.random() - 0.5, Math.random() - 0.2, Math.random() - 0.5]; crumb([o[0] + v[0] * q + r[0] * e, o[1] + v[1] * q + r[1] * e, o[2] + v[2] * q + r[2] * e], [(r[0] + u[0] * 0.9) * e * 1.4, (r[1] + u[1] * 0.9) * e * 1.4, (r[2] + u[2] * 0.9) * e * 1.4], cs[i % 5], e * 0.028, 1 + Math.random() * 0.6); } }
-function gone(p) { if (p.bat || !p.dyn) R.unbatch(p); if (p.bit || p.gt) R.dropBitten(p); }
+function gone(p) { if (p.bat || !p.dyn) R.unbatch(p); if (p.bit || p.gt) R.dropBitten(p); R.dropFrozen(p); if (p.st === 2) { p.bit = p.bz = null; } }
 function events() {
 var E = g.events, i, e, d, q = Q[ql]; if (!E.length) return; g.events = [];
 for (i = 0; i < E.length; i++) {
@@ -3412,7 +3542,7 @@ case 'tier': confetti(q.crumbs * 4); shake = 0.8; U.infoCard('star', G.t('growWe
 case 'mile': confetti(q.crumbs * 3); U.infoCard('mouth', '', Math.round(d * G.MILE.step * 100) + G.t('mile'), '', '#56dcae', 'point'); break;
 case 'cherry': A.play('cherry'); break; case 'cherrygone': gone(d); U.warn(G.t('cherryGone')); break; case 'rush': A.play('rush'); confetti(q.crumbs * 3); break;
 case 'jump': A.play('jump'); break; case 'land': A.play('thud'); shake = Math.max(shake, 0.3); break;
-case 'landed': if (!d.bit) R.rebatch(d); break;
+case 'landed': if (!d.bit && !d.bz) R.rebatch(d); break; case 'freeze': R.freeze(d.p, d.B); break;
 case 'fall': R.unbatch(d); break; case 'crumbs': burst(d.p, d.f, Math.min(q.crumbs, 2 + (d.n >> 2)), 0.6); break; case 'crack': if (d.size > g.pl.eye * 0.3) A.play('crumble'); burst(d.p, d.f, q.crumbs, 0.9); break;
 case 'hit': var hs = d.prop.size / g.pl.eye; if (hs > 0.15) { A.play('thud'); burst(d.p, d.prop.fl, Math.min(q.crumbs * 2, 3 + Math.round(q.crumbs * hs * 0.6)), Math.min(1.6, 0.5 + hs * 0.3)); shake = Math.max(shake, Math.min(0.9, hs * d.v * 0.03)); } break;
 case 'done': confetti(q.dots); shake = 1.5; A.play('finale'); SDK.happy(); SDK.percent(100); setTimeout(finish, 2600); break;
@@ -3470,7 +3600,7 @@ saveT -= dt; if (saveT <= 0 && dirty && state === 'play' && !g.biting) { saveT =
 var TEST = noLock;
 function visible() { if (TEST) return; if (document.hidden) { save(); release(); A.suspend(true); if (state === 'play') panel('pause'); } else { A.suspend(false); last = 0; } }
 document.addEventListener('visibilitychange', visible); window.addEventListener('pagehide', function () { save(); }); window.addEventListener('blur', function () { keys = {}; mouse = false; steer[0] = steer[1] = 0; }); window.addEventListener('resize', size); window.addEventListener('orientationchange', function () { setTimeout(function () { size(); U.fit(); }, 250); });
-cv.addEventListener('webglcontextlost', function (e) { e.preventDefault(); lost = true; }); cv.addEventListener('webglcontextrestored', function () { R.w = null; g.world.props.forEach(function (p) { p.gt = p.cm = p.bat = null; if (p.bit) p.bit.dirty = p.bit.meshDirty = true; }); R.setup(); V.reset(); R.load(g.world); fresh = true; lost = false; last = 0; });
+cv.addEventListener('webglcontextlost', function (e) { e.preventDefault(); lost = true; }); cv.addEventListener('webglcontextrestored', function () { R.w = null; g.world.props.forEach(function (p) { p.gt = p.cm = p.bat = p.fz = null; if (p.bit) p.bit.dirty = p.bit.meshDirty = true; }); R.setup(); V.reset(); R.load(g.world); fresh = true; lost = false; last = 0; });
 function boot() {
 var d = SDK.load(); if (d) for (var k in set) if (d.set && d.set[k] !== undefined) set[k] = d.set[k];
 set.lang = G.lang = set.lang || (/^de/i.test(SDK.locale()) ? 'de' : 'en'); document.documentElement.lang = G.lang; document.title = G.TITLE; A.sfx = set.sfx; A.mus = set.mus; U.init(act); if (/mobile|tablet/.test(SDK.device() || '')) U.setTouch(true); U.fade(true, '', G.TITLE, G.t('loading'));
